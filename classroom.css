@@ -1312,3 +1312,16 @@ html.gcx-still .gcx-roll > * { transition: none !important; }
 .gcx-going :is(.gcx-due-done, .gcx-todo-done) { background: var(--c, var(--gcx-link)) !important; border-color: var(--c, var(--gcx-link)) !important; }
 /* pointing at the circle itself: it fills with the class color and the check draws in white */
 html.gcx :is(.gcx-due-done, .gcx-todo-done):not(.on):is(:hover, :focus-visible) { background: var(--c, var(--gcx-link)) !important; border-color: var(--c, var(--gcx-link)) !important; color: #fff !important; }
+
+/* ---------- small text buttons ("View all", "Show more", "N more", "Show older", "Read it"): one look and
+   one hover everywhere, the soft link-colored tint behind the text (no underline, no fading) */
+:is(.gcx-upc-foot a, .gcx-ann-foot a, .gcx-ann-foot button, .gcx-gn-more, .gcx-bell-past, .gcx-pp-bio-more, .gcx-asg-a, .gcx-more-link, .gcx-bell-all, .gcx-pp-more) {
+  color: var(--gcx-link) !important; font-weight: 600; text-decoration: none !important; opacity: 1 !important; border-radius: 8px; transition: background-color .15s ease;
+}
+:is(.gcx-upc-foot a, .gcx-ann-foot a, .gcx-ann-foot button, .gcx-pp-bio-more, .gcx-asg-a) { padding: 2px 6px !important; margin: -2px -6px !important; }
+.gcx-upc-foot a { align-self: flex-start; }
+.gcx-gn-more { padding: 2px 6px; margin-left: -6px; }
+.gcx-bell-past { padding: 3px 8px; }
+:is(.gcx-upc-foot a, .gcx-ann-foot a, .gcx-ann-foot button, .gcx-gn-more, .gcx-bell-past, .gcx-pp-bio-more, .gcx-asg-a, .gcx-more-link, .gcx-bell-all, .gcx-pp-more):is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--gcx-link) 12%, transparent) !important; text-decoration: none !important; opacity: 1 !important; outline: none;
+}
