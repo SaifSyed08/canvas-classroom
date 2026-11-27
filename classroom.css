@@ -1285,7 +1285,7 @@ html.gcx-still .gcx-check path { transition: none; }
 
 /* ---------- "+" buttons: a plus that rolls left as its label slides out */
 .gcx-roll { overflow: hidden; }
-.gcx-roll > .gcx-svg { flex: none; transition: transform .35s cubic-bezier(.3,.7,.3,1); }
+.gcx-roll > .gcx-svg { flex: none; transition: transform .7s cubic-bezier(.25,.8,.3,1); }
 .gcx-roll > .gcx-roll-tx { display: inline-block; max-width: 0; opacity: 0; white-space: nowrap; overflow: hidden; vertical-align: middle; transition: max-width .35s cubic-bezier(.3,.7,.3,1), opacity .2s ease .05s, margin .35s ease; margin-left: -6px; }
 .gcx-roll:is(:hover, :focus-visible, [aria-expanded="true"]) > .gcx-roll-tx { max-width: 160px; opacity: 1; margin-left: 0; }
 .gcx-roll:is(:hover, :focus-visible, [aria-expanded="true"]) > .gcx-svg { transform: rotate(-90deg); }
