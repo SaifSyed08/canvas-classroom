@@ -44,7 +44,7 @@ text reads badly on dark); class colors go on icons, rings and accents.
 | Done ring | `.gcx-due-done` / `.gcx-todo-done` with the stroke check `.gcx-check` | see-through inside, ring faded at rest and solid on hover, the check draws in; filled only while marking (`.gcx-going`) or done (`.on`) |
 | File tile | `fileTile(name, size)` | the colored type icon for any file name |
 | File chip | `.gcx-post-file` (posts), `.gcx-asg-chip` (assignment) | |
-| Text button | "View all", "Show more", "N more", "Read it" (`.gcx-upc-foot a`, `.gcx-ann-foot a`, `.gcx-more-link`, `.gcx-asg-a`, …) | link color, 600 weight; hover is the soft link tint behind the text, nothing else. A new one goes in the shared rule at the end of classroom.css |
+| Text button | "View all", "Show more", "N more", "Read it" (`.gcx-upc-foot a`, `.gcx-ann-foot a`, `.gcx-more-link`, `.gcx-asg-a`, …) | link color, 600 weight, a little faded at rest; hover brightens it and adds the soft link tint behind the text. A new one goes in the shared rule at the end of classroom.css |
 | Pill chip | `.gcx-chip`, `.gcx-chip.warn` | grade, "N missing", "Show older announcements" |
 | Skeleton | `skeleton(n)` → `.gcx-skel` | first load with no saved copy |
 | Broken picture | `.gcx-img-gone` | made automatically inside posts, previews and instructions |

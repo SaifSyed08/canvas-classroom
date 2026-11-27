@@ -1314,9 +1314,9 @@ html.gcx-still .gcx-roll > * { transition: none !important; }
 html.gcx :is(.gcx-due-done, .gcx-todo-done):not(.on):is(:hover, :focus-visible) { background: var(--c, var(--gcx-link)) !important; border-color: var(--c, var(--gcx-link)) !important; color: #fff !important; }
 
 /* ---------- small text buttons ("View all", "Show more", "N more", "Show older", "Read it"): one look and
-   one hover everywhere, the soft link-colored tint behind the text (no underline, no fading) */
+   one hover everywhere: a little faded at rest, full brightness with a soft link-colored tint behind it on hover */
 :is(.gcx-upc-foot a, .gcx-ann-foot a, .gcx-ann-foot button, .gcx-gn-more, .gcx-bell-past, .gcx-pp-bio-more, .gcx-asg-a, .gcx-more-link, .gcx-bell-all, .gcx-pp-more) {
-  color: var(--gcx-link) !important; font-weight: 600; text-decoration: none !important; opacity: 1 !important; border-radius: 8px; transition: background-color .15s ease;
+  color: var(--gcx-link) !important; font-weight: 600; text-decoration: none !important; opacity: .78 !important; border-radius: 8px; transition: background-color .15s ease, opacity .15s ease;
 }
 :is(.gcx-upc-foot a, .gcx-ann-foot a, .gcx-ann-foot button, .gcx-pp-bio-more, .gcx-asg-a) { padding: 2px 6px !important; margin: -2px -6px !important; }
 .gcx-upc-foot a { align-self: flex-start; }
