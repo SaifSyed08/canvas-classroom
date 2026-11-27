@@ -13,6 +13,7 @@
 // `?gcx-original=1` shows the stock page.
 (() => {
   'use strict';
+  if (document.documentElement.dataset.gcxOff) return; // the speed comparison's "extension off" loads
   const gcx = window.gcx;
   if (!gcx || window.top !== window) return;
   const html = document.documentElement;
@@ -47,7 +48,12 @@
     check: 'M9 16.17 4.83 12l-1.42 1.42L9 19 21 7.59 19.59 6.17z',
     more: 'M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z',
   };
-  const svg = (name, size = 20) => `<svg class="gcx-svg" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="${ICON[name]}"/></svg>`;
+  // Full screen's four corners spread on hover (classroom.css "motion on hover").
+  const PARTS = { fullscreen: [['tl', 'M5 10h2V7h3V5H5v5z'], ['tr', 'M14 5v2h3v3h2V5h-5z'], ['bl', 'M7 14H5v5h5v-2H7v-3z'], ['br', 'M17 17h-3v2h5v-5h-2v3z']] };
+  const svg = (name, size = 20) =>
+    `<svg class="gcx-svg" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true">${
+      PARTS[name] ? PARTS[name].map(([p, d]) => `<path class="p-${p}" d="${d}"/>`).join('') : `<path d="${ICON[name]}"/>`
+    }</svg>`;
 
   const fmtDue = (d) =>
     d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -349,9 +355,43 @@
     if (!b) return;
     const box = b.closest('.gcx-asg-embed, .gcx-asg-canvas');
     if (!box) return;
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    else box.requestFullscreen({ navigationUI: 'hide' }).catch(() => gcx.toast("Couldn't go full screen here"));
+    if (document.fullscreenElement) return void document.exitFullscreen().catch(() => {});
+    // The frame you actually work in (the tool's own page, the embedded site), the biggest one in
+    // the box, not Canvas's whole block around it. Making an element full screen doesn't reload it.
+    const frames = [...box.querySelectorAll('iframe')].filter((f) => f.offsetWidth > 80 && f.offsetHeight > 80);
+    const frame = frames.sort((x, y) => y.offsetWidth * y.offsetHeight - x.offsetWidth * x.offsetHeight)[0];
+    (frame || box).requestFullscreen({ navigationUI: 'hide' }).catch(() => gcx.toast("Couldn't go full screen here"));
   });
+  // Previous / Next: whatever bar Canvas pins to the bottom of the window around them loses its
+  // background, so just the two buttons float over the page. Found from the buttons up (Canvas's
+  // own class names for that bar change), and looked for again as Canvas redraws.
+  const NAV_BTNS = '[data-testid="previous-assignment-btn"], [data-testid="next-assignment-btn"], .module-sequence-footer-button--previous, .module-sequence-footer-button--next';
+  const floatBar = () => {
+    const b = document.querySelector(NAV_BTNS);
+    if (!b) return;
+    for (let n = b.parentElement; n && n !== document.body; n = n.parentElement) {
+      const pos = getComputedStyle(n).position;
+      if (pos === 'fixed' || pos === 'sticky') {
+        // Only a short bar along the bottom of the window (never a big pinned panel).
+        const r = n.getBoundingClientRect();
+        if (r.height <= 160 && r.bottom >= innerHeight - 40) n.classList.add('gcx-floatbar');
+        return;
+      }
+    }
+  };
+  let barQueued = false;
+  const barWatch = new MutationObserver(() => {
+    if (barQueued) return;
+    barQueued = true;
+    requestAnimationFrame(() => {
+      barQueued = false;
+      if (document.querySelector('.gcx-floatbar')) return barWatch.disconnect();
+      floatBar();
+    });
+  });
+  barWatch.observe(document.body, { childList: true, subtree: true });
+  setTimeout(() => barWatch.disconnect(), 15000);
+  floatBar();
   const check = setInterval(() => {
     if (placeCanvas()) {
       clearInterval(check);

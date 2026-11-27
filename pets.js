@@ -10,6 +10,7 @@
 // takes in imported pets, and keeps sheets in chrome.storage.local. Prefs live in localStorage 'gcx:pets'; where the pet is
 // lives in sessionStorage so it carries on from the same spot on the next page.
 (() => {
+  if (document.documentElement.dataset.gcxOff) return; // the speed comparison's "extension off" loads
   if (window.__gcxPets || window.top !== window) return;
   window.__gcxPets = true;
   const html = document.documentElement;

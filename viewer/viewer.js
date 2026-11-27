@@ -133,7 +133,7 @@ let pageCount = 0;
 let currentPage = 1;
 
 function sendState() {
-  post({ type: 'state', page: currentPage, pages: pageCount, zoom, fit: fitMode });
+  post({ type: 'state', htmlView: HTML ? htmlView : undefined, page: currentPage, pages: pageCount, zoom, fit: fitMode });
 }
 
 // ---------------------------------------------------------------- PDF
@@ -418,7 +418,7 @@ async function openText() {
   else textEl.hidden = false;
   hideStatus();
   pageCount = 0;
-  post({ type: 'ready', kind: 'text' });
+  post({ type: 'ready', kind: 'text', html: HTML });
   scroller.focus({ preventScroll: true });
   sendState();
 }
@@ -490,45 +490,55 @@ async function withSiblings(text) {
   return dt + doc.documentElement.outerHTML;
 }
 
+// The page view: htmlbox.html (a sandboxed extension page, see htmlbox.js) gets the file and shows
+// it with its own scripts. The parent's pill switches between the page and its code.
+let htmlView = 'page';
+function setHtmlView(v) {
+  const frame = document.getElementById('html');
+  htmlView = v === 'code' ? 'code' : 'page';
+  frame.hidden = htmlView !== 'page';
+  textEl.hidden = htmlView === 'page';
+  try {
+    localStorage.setItem('gcx:htmlView', htmlView);
+  } catch {}
+  sendState();
+}
 async function showHtml(text) {
   const frame = document.getElementById('html');
-  const bar = document.getElementById('htmlbar');
   text = await withSiblings(text).catch(() => text);
-  // Pictures, styles and fonts may load (the page should look right); nothing else does.
-  const head = '<meta charset="utf-8"><base target="_blank"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; img-src https: data: blob:; style-src &#39;unsafe-inline&#39; https:; font-src https: data:; media-src https: data:">'.replace(/&#39;/g, "'");
+  // Links open in a new tab.
+  const head = '<base target="_blank">';
   const HEAD = /<head(\s[^>]*)?>/i;
   const DOCTYPE = /^\s*(<!doctype[^>]*>)/i;
-  // Into the file's own <head>; with none, a <head> of ours after its doctype (so the page keeps
-  // its standards mode).
-  if (HEAD.test(text)) frame.srcdoc = text.replace(HEAD, (m) => m + head);
-  else if (DOCTYPE.test(text)) frame.srcdoc = text.replace(DOCTYPE, (m) => `${m}<head>${head}</head>`);
-  else frame.srcdoc = `<head>${head}</head>${text}`;
+  const page = HEAD.test(text) ? text.replace(HEAD, (m) => m + head) : DOCTYPE.test(text) ? text.replace(DOCTYPE, (m) => `${m}<head>${head}</head>`) : `<head>${head}</head>${text}`;
+  let shown = false;
+  await new Promise((resolve) => {
+    const timer = setTimeout(done, 5000);
+    function done() {
+      clearTimeout(timer);
+      window.removeEventListener('message', on);
+      resolve();
+    }
+    function on(e) {
+      if (e.source !== frame.contentWindow || !e.data || e.data.gcxbox !== 1 || e.data.type !== 'ready') return;
+      // Its origin is opaque ("null"), so it can only be addressed with '*'; it is our own frame.
+      frame.contentWindow.postMessage({ gcxbox: 1, html: page }, '*');
+      shown = true;
+      done();
+    }
+    window.addEventListener('message', on);
+    frame.src = 'htmlbox.html';
+  });
   // A click in the page moves focus into it; leaving it brings the keys (Esc, zoom) back here.
   frame.addEventListener('mouseleave', () => {
     if (document.activeElement === frame) scroller.focus({ preventScroll: true });
   });
-  let view = 'page';
+  let v = 'page';
   try {
-    if (localStorage.getItem('gcx:htmlView') === 'code') view = 'code';
+    if (localStorage.getItem('gcx:htmlView') === 'code') v = 'code';
   } catch {}
-  const set = (v) => {
-    view = v;
-    frame.hidden = v !== 'page';
-    textEl.hidden = v === 'page';
-    bar.querySelectorAll('button').forEach((b) => {
-      b.classList.toggle('on', b.dataset.v === v);
-      b.setAttribute('aria-selected', String(b.dataset.v === v));
-    });
-    try {
-      localStorage.setItem('gcx:htmlView', v);
-    } catch {}
-  };
-  bar.addEventListener('click', (e) => {
-    const b = e.target.closest('button');
-    if (b && b.dataset.v !== view) set(b.dataset.v);
-  });
-  bar.hidden = false;
-  set(view);
+  // The page view never came up: show the code (the toggle can still try the page).
+  setHtmlView(shown ? v : 'code');
 }
 
 // ---------------------------------------------------------------- input
@@ -591,6 +601,7 @@ window.addEventListener('message', (e) => {
   else if (m.type === 'fit' && m.reset) applyZoom(MODE === 'pdf' ? autoZoom() : 1, null, 'auto');
   else if (m.type === 'fit') applyZoom(MODE === 'pdf' ? (fitMode === 'width' ? autoZoom() : widthZoom()) : 1, null, MODE === 'pdf' ? (fitMode === 'width' ? 'auto' : 'width') : 'auto');
   else if (m.type === 'goto') goto(Number(m.page) || 1);
+  else if (m.type === 'htmlView' && HTML) setHtmlView(m.v);
   else if (m.type === 'focus') scroller.focus({ preventScroll: true });
 });
 

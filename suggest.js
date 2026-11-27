@@ -11,6 +11,7 @@
 // finished message. Tab uses it, replacing what he's written so far; Esc dismisses it.
 (() => {
   'use strict';
+  if (document.documentElement.dataset.gcxOff) return; // the speed comparison's "extension off" loads
   if (window.top !== window) return;
   const gcx = window.gcx;
   if (!gcx) return;

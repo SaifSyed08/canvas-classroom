@@ -1231,25 +1231,38 @@ tr:hover .gcx-grade-btn, .gcx-grade-btn:focus-visible, tr.gcx-grade-dim .gcx-gra
 /* an announcement with no replies has nothing in its footer but a hidden Show more */
 .gcx-ann-foot:not(:has(a, button:not([hidden]))) { display: none; }
 
-/* ---------- icons: a brief nudge on hover, each fitting what it does. Off with the Motion setting
-   (gcx-still) and with reduced motion. */
-@keyframes gcx-ic-ring { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(14deg); } 45% { transform: rotate(-11deg); } 70% { transform: rotate(6deg); } }
+/* ---------- motion on hover
+   Icons with moving parts (default): the bell's clapper swings, the sun's rays turn, stars twinkle
+   by the moon, the download arrow drops into its tray, full-screen corners spread. Made of parts in
+   svg() (PART_ICONS); a part is a <path class="p-NAME">.
+   "Hover bounce" (Settings, off by default, html.gcx-bounce): rows, files and rail icons hop. */
 @keyframes gcx-ic-pop { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.18); } }
-@keyframes gcx-ic-tilt { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-14deg); } }
-@keyframes gcx-ic-spin { from { transform: rotate(0); } to { transform: rotate(90deg); } }
-@keyframes gcx-ic-dip { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(2px); } }
 @keyframes gcx-ic-lift { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+@keyframes gcx-ic-dip { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3px); } }
+@keyframes gcx-p-clap { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(22deg); } 55% { transform: rotate(-18deg); } 80% { transform: rotate(8deg); } }
+@keyframes gcx-p-bell { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-7deg); } 55% { transform: rotate(6deg); } 80% { transform: rotate(-2deg); } }
+@keyframes gcx-p-twinkle { 0%, 100% { opacity: 0; transform: scale(.4); } 40%, 70% { opacity: 1; transform: scale(1); } }
+.gcx-svg path[class^="p-"] { transform-box: view-box; }
+.gcx-svg .p-clap, .gcx-svg .p-body { transform-origin: 12px 3px; }
+.gcx-svg .p-rays { transform-origin: 12px 12px; transition: transform .45s cubic-bezier(.3,.7,.3,1); }
+.gcx-svg :is(.p-star1, .p-star2) { opacity: 0; transform-box: fill-box; transform-origin: center; }
+.gcx-svg :is(.p-tl, .p-tr, .p-bl, .p-br) { transition: transform .25s cubic-bezier(.3,.7,.3,1); }
 @media (prefers-reduced-motion: no-preference) {
-  html.gcx:not(.gcx-still) .gcx-bell:hover > .gcx-svg { transform-origin: 50% 10%; animation: gcx-ic-ring .5s ease-out; }
-  html.gcx:not(.gcx-still) .gcx-set-btn:hover > .gcx-svg { animation: gcx-ic-tilt .35s ease-out; }
-  html.gcx:not(.gcx-still) .gcx-mode-btn[data-icon="sun"]:hover > .gcx-svg { animation: gcx-ic-spin .4s ease-out; }
-  html.gcx:not(.gcx-still) .gcx-mode-btn:not([data-icon="sun"]):hover > .gcx-svg { animation: gcx-ic-tilt .35s ease-out; }
-  html.gcx:not(.gcx-still) .gcx-more-btn:hover > .gcx-svg { animation: gcx-ic-tilt .35s ease-out; }
-  html.gcx:not(.gcx-still) :is(.gcx-due-done, .gcx-todo-done):hover > .gcx-svg { animation: gcx-ic-pop .3s ease-out; }
-  html.gcx:not(.gcx-still) .gcx-ri:hover > .gcx-ri-ic > .gcx-svg { animation: gcx-ic-lift .3s ease-out; }
-  html.gcx:not(.gcx-still) .gcx-ri-course:hover > .gcx-ri-ic { animation: gcx-ic-pop .3s ease-out; }
-  html.gcx:not(.gcx-still) :is(.gcx-post-file, .gcx-row):hover :is(.gcx-row-ic, .gcx-ftype, .gcx-post-file > svg:first-child) { animation: gcx-ic-lift .3s ease-out; }
-  html.gcx:not(.gcx-still) .gcx-mini-item:hover > .gcx-svg:first-child { animation: gcx-ic-pop .28s ease-out; }
+  html.gcx:not(.gcx-still) :hover > .gcx-svg .p-clap { animation: gcx-p-clap .6s ease-out; }
+  html.gcx:not(.gcx-still) :hover > .gcx-svg .p-body { animation: gcx-p-bell .6s ease-out; }
+  html.gcx:not(.gcx-still) :hover > .gcx-svg .p-rays { transform: rotate(45deg); }
+  html.gcx:not(.gcx-still) :hover > .gcx-svg .p-star1 { animation: gcx-p-twinkle .9s ease-out; }
+  html.gcx:not(.gcx-still) :hover > .gcx-svg .p-star2 { animation: gcx-p-twinkle .9s ease-out .15s; }
+  html.gcx:not(.gcx-still) :hover > .gcx-svg .p-tl { transform: translate(-1.5px, -1.5px); }
+  html.gcx:not(.gcx-still) :hover > .gcx-svg .p-tr { transform: translate(1.5px, -1.5px); }
+  html.gcx:not(.gcx-still) :hover > .gcx-svg .p-bl { transform: translate(-1.5px, 1.5px); }
+  html.gcx:not(.gcx-still) :hover > .gcx-svg .p-br { transform: translate(1.5px, 1.5px); }
+  html.gcx:not(.gcx-still) :hover > .gcx-svg .p-arrow { animation: gcx-ic-dip .4s ease-out; }
+  /* Hover bounce (a setting, off by default) */
+  html.gcx.gcx-bounce:not(.gcx-still) .gcx-ri:hover > .gcx-ri-ic > .gcx-svg { animation: gcx-ic-lift .3s ease-out; }
+  html.gcx.gcx-bounce:not(.gcx-still) .gcx-ri-course:hover > .gcx-ri-ic { animation: gcx-ic-pop .3s ease-out; }
+  html.gcx.gcx-bounce:not(.gcx-still) :is(.gcx-post-file, .gcx-row, .gcx-asg-chip):hover :is(.gcx-row-ic, .gcx-ftype, .gcx-asg-chip-ic, .gcx-post-file > svg:first-child) { animation: gcx-ic-lift .3s ease-out; }
+  html.gcx.gcx-bounce:not(.gcx-still) .gcx-mini-item:hover > .gcx-svg:first-child { animation: gcx-ic-pop .28s ease-out; }
 }
 
 /* ---------- Classwork's top row never jumps to two lines (the Updating note, or one more chip, used
@@ -1282,12 +1295,7 @@ html.gcx-still .gcx-roll > * { transition: none !important; }
 /* ---------- announcement titles: no link-blue on hover (the cursor tag says what it does) */
 .gcx-ann-title:hover, .gcx-ann-title:focus-visible { color: var(--gcx-text) !important; text-decoration: none !important; }
 .gcx-ann-title:hover { opacity: .85; }
-.gcx-cursor-tip {
-  position: fixed; left: 0; top: 0; z-index: 2147483000; pointer-events: none; padding: 4px 9px; border-radius: 8px;
-  background: color-mix(in srgb, var(--gcx-text, #1f1f1f) 92%, transparent); color: var(--gcx-card, #fff); font-size: 12px; font-weight: 600; white-space: nowrap;
-  opacity: 0; transition: opacity .12s ease; box-shadow: 0 2px 8px rgba(0,0,0,.2);
-}
-.gcx-cursor-tip.in { opacity: 1; }
+.gcx-cursor-tip.gcx-linkcard { width: auto; min-width: 140px; max-width: 260px; }
 
 /* Classwork section headers: a see-through tint of the class color on hover */
 .gcx-topic-h { border-radius: 8px 8px 0 0; transition: background-color .15s ease; }
@@ -1302,3 +1310,5 @@ html.gcx-still .gcx-roll > * { transition: none !important; }
 :is(.gcx-due-done, .gcx-todo-done):not(.on) { background: transparent !important; border-color: color-mix(in srgb, var(--c, var(--gcx-link)) 55%, transparent) !important; transition: border-color .15s ease, background-color .15s ease; }
 :is(.gcx-due-row, .gcx-row):hover :is(.gcx-due-done, .gcx-todo-done):not(.on), :is(.gcx-due-done, .gcx-todo-done):not(.on):is(:hover, :focus-visible) { border-color: var(--c, var(--gcx-link)) !important; }
 .gcx-going :is(.gcx-due-done, .gcx-todo-done) { background: var(--c, var(--gcx-link)) !important; border-color: var(--c, var(--gcx-link)) !important; }
+/* pointing at the circle itself: it fills with the class color and the check draws in white */
+html.gcx :is(.gcx-due-done, .gcx-todo-done):not(.on):is(:hover, :focus-visible) { background: var(--c, var(--gcx-link)) !important; border-color: var(--c, var(--gcx-link)) !important; color: #fff !important; }

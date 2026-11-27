@@ -5,6 +5,7 @@
 // and runs the read-only Canvas tools.
 (() => {
   'use strict';
+  if (document.documentElement.dataset.gcxOff) return; // the speed comparison's "extension off" loads
   if (window.top !== window) return;
   const gcx = window.gcx;
   if (!gcx) return;
@@ -1221,7 +1222,10 @@
     doc: 'M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z',
     download: 'M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z',
   };
-  const icon = (d, s = 20) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" aria-hidden="true"><path d="${d}"/></svg>`;
+  const icon = (d, s = 20) =>
+    d === ICON.download
+      ? `<svg class="gcx-svg" viewBox="0 0 24 24" width="${s}" height="${s}" aria-hidden="true"><path class="p-arrow" d="M19 9h-4V3H9v6H5l7 7 7-7z"/><path class="p-tray" d="M5 18v2h14v-2H5z"/></svg>`
+      : `<svg viewBox="0 0 24 24" width="${s}" height="${s}" aria-hidden="true"><path d="${d}"/></svg>`;
   const SUGGEST = ["What's due this week?", 'How are my grades looking?', 'Summarize the latest announcements', "What's on my next exam?"];
   const OPEN_W = 'min(440px, calc(100vw - 160px))';
   const HOVER_W = 200;

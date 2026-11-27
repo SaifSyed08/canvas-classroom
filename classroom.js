@@ -5,6 +5,7 @@
 //   - dashboard cards and the BetterCampus to-do sidebar are trimmed down
 (() => {
   'use strict';
+  if (document.documentElement.dataset.gcxOff) return; // the speed comparison's "extension off" loads
   if (window.top !== window) return;
   const html = document.documentElement;
   if (!html.classList.contains('gcx')) return;
@@ -88,8 +89,30 @@
     zip: 'M20 6h-8l-2-2H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-2 6h-2v2h2v2h-2v2h-2v-2h2v-2h-2v-2h2v-2h-2V8h2v2h2v2z',
     download: 'M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z',
   };
+  // Icons whose parts move on hover (classroom.css "motion on hover"): each part is its own path.
+  const PART_ICONS = {
+    bell: [
+      ['body', 'M18 16v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z'],
+      ['clap', 'M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2z'],
+    ],
+    sun: [
+      ['core', 'M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5z'],
+      ['rays', ICONS.sun.slice(ICONS.sun.indexOf('M2 13h2'))],
+    ],
+    moon: [
+      ['moon', ICONS.moon],
+      ['star1', 'M19 2.5l.55 1.45L21 4.5l-1.45.55L19 6.5l-.55-1.45L17 4.5l1.45-.55z'],
+      ['star2', 'M21.5 8l.3.7.7.3-.7.3-.3.7-.3-.7-.7-.3.7-.3z'],
+    ],
+    download: [
+      ['arrow', 'M19 9h-4V3H9v6H5l7 7 7-7z'],
+      ['tray', 'M5 18v2h14v-2H5z'],
+    ],
+  };
   const svg = (name, size = 24) =>
-    `<svg class="gcx-svg" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
+    `<svg class="gcx-svg" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true">${
+      PART_ICONS[name] ? PART_ICONS[name].map(([p, d]) => `<path class="p-${p}" d="${d}"/>`).join('') : `<path d="${ICONS[name]}"/>`
+    }</svg>`;
   const esc = (s) =>
     String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const el = (markup) => {
@@ -140,6 +163,15 @@
   };
 
   // Canvas REST call with the page's own session. all=true follows Link: rel="next".
+  // A speed comparison just finished (bench.js sends him back here): say where the results are.
+  addEventListener('load', () => {
+    const b = store.get('bench', null);
+    if (b && !b.running && b.doneAt && Date.now() - b.doneAt < 60000 && !b.told) {
+      store.set('bench', { ...b, told: true });
+      setTimeout(() => toast('Speed comparison done: see Settings → Speed', 'Open', () => openFallbackSettings(document.querySelector('.gcx-set-btn'))), 800);
+    }
+  });
+
   // ---------------------------------------------------------------- speed, measured on his computer
   // What the saved copies and the lean pages buy, from his own browsing (Settings > Speed).
   // Per page: when the saved copy was on screen and when Canvas's answer came (both from the start
@@ -170,7 +202,7 @@
     if (perf[which] == null && key === perfKeyFor()) perf[which] = Math.round(performance.now());
   };
   addEventListener('pagehide', () => {
-    if (document.prerendering) return;
+    if (document.prerendering || (store.get('bench', null) || {}).running) return;
     const original = new URLSearchParams(location.search).has('gcx-original') || !html.classList.contains('gcx');
     const rec = store.get('perf', null) || { since: Date.now(), pages: [] };
     rec.pages.push({ k: perfKind(), o: original ? 1 : 0, c: perf.cacheAt, f: perf.freshAt, r: perf.reqs, b: perf.bytes, s: perf.skips, l: Math.round(perf.long), t: Date.now() });
@@ -1867,7 +1899,7 @@
               <div class="gcx-ann-who"><b>${esc(author.name || 'Instructor')}</b><span>${when ? esc(postedWhen(when)) : ''}</span></div>
               ${a.read_state === 'unread' ? '<span class="gcx-ann-new">New</span>' : ''}
             </div>
-            <a class="gcx-ann-title" href="${esc(a.html_url)}" data-gcx-tip="Open announcement">${esc(a.title)}</a>
+            <a class="gcx-ann-title" href="${esc(a.html_url)}" data-gcx-tip="Open announcement" data-gcx-tip-icon="announce">${esc(a.title)}</a>
             <div class="gcx-ann-body">${cleanHtml(a.message)}</div>
             ${(() => {
               const files = annFiles(a, id);
@@ -2229,13 +2261,17 @@
   }
   function moveLinkCard(ev) {
     if (!linkCard || !linkCard.classList.contains('show')) return;
-    const w = linkCard.offsetWidth;
-    const h = linkCard.offsetHeight;
-    // Centered under the pointer, flipping above it near the bottom of the window.
+    placeByPointer(linkCard, ev);
+  }
+  // A card that follows the pointer (the link preview, the cursor card): centered just under it,
+  // flipping above it near the bottom of the window. Shared, so they sit and move the same way.
+  function placeByPointer(card, ev) {
+    const w = card.offsetWidth;
+    const h = card.offsetHeight;
     const x = Math.min(Math.max(8, ev.clientX - w / 2), innerWidth - w - 8);
     let y = ev.clientY + 16;
     if (y + h > innerHeight - 8) y = ev.clientY - h - 12;
-    linkCard.style.transform = `translate(${x}px, ${Math.max(8, y)}px)`;
+    card.style.transform = `translate(${Math.round(x)}px, ${Math.round(Math.max(8, y))}px)`;
   }
   const hideLinkCard = () => {
     clearTimeout(linkTimer);
@@ -3754,7 +3790,7 @@
   const PREF_DEFAULTS = {
     v: 2, greeting: true, tone: 'normal', ask: false, hotkey: true, suggest: true, confetti: true, motion: true, annReveal: true, bell: true,
     school: false, theme: '', shade: 1, cardRipple: true, tint: true, tintAmt: 55, gray: true, dim: 0, uniform: true, dashGap: 0,
-    uiFont: '', art: '', artAmt: 18, palette: '', todoOnly: false,
+    uiFont: '', art: '', artAmt: 18, palette: '', todoOnly: false, bounce: false,
   };
   // Saving writes every setting, so settings saved before the defaults changed hold the old ones.
   (() => {
@@ -4529,6 +4565,7 @@
       ${head('fun', 'Fun')}
       ${card('fun')}
         ${toggle('confetti', 'Confetti when you submit', 'Goes seasonal on holidays')}
+        ${toggle('bounce', 'Hover bounce', 'Rows, files and class icons hop a little when you point at them')}
         <div class="gcx-set-row gcx-set-try-row"><button type="button" class="gcx-set-try">Try confetti</button></div>
         <div class="gcx-set-pets"></div>
       </div>
@@ -4537,9 +4574,88 @@
   }
   // What the saved copies and the lean pages buy, from the pages he's opened (see the speed log).
   function speedHtml() {
+    return compareHtml() + logHtml();
+  }
+  // ----- the side-by-side comparison (bench.js does the measuring)
+  const benchMed = (a) => {
+    const x = a.filter((v) => v != null && isFinite(v)).sort((m, n) => m - n);
+    return x.length ? x[Math.floor(x.length / 2)] : null;
+  };
+  // Per page: medians with the extension off and on, and how they compare.
+  function benchRows() {
+    const plan = store.get('bench', null);
+    const res = (plan && plan.results) || [];
+    const out = [];
+    for (const k of [...new Set(res.map((r) => r.k))]) {
+      const row = { k };
+      for (const m of ['content', 'busy', 'data', 'reqs', 'nodes']) {
+        row[m] = [benchMed(res.filter((r) => r.k === k && r.off).map((r) => r[m])), benchMed(res.filter((r) => r.k === k && !r.off).map((r) => r[m]))];
+      }
+      row.n = Math.min(res.filter((r) => r.k === k && r.off).length, res.filter((r) => r.k === k && !r.off).length);
+      if (row.n) out.push(row);
+    }
+    return out;
+  }
+  const benchMs = (v) => (v == null ? '?' : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${Math.round(v)} ms`);
+  const benchKb = (b) => (b == null ? '?' : b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.round(b / 1024)} KB`);
+  // "3.1× sooner" / "1.2× later": lower is better for every measure here.
+  const benchVs = (off, on, better, worse) => {
+    if (off == null || on == null || !off || !on) return '';
+    const r = off / on;
+    if (Math.abs(r - 1) < 0.05) return 'about the same';
+    return r > 1 ? `${r.toFixed(1)}× ${better}` : `${(1 / r).toFixed(1)}× ${worse}`;
+  };
+  function compareHtml() {
+    const plan = store.get('bench', null);
+    const rows = benchRows();
+    const parts = [
+      `<div class="gcx-speed-note">Loads your Dashboard, a class's Home and its Classwork 3 times each with this extension off and 3 times on (BetterCanvas stays on), and measures every load the same way. Takes about 3 minutes; keep this tab open. Data counts what Canvas itself sends (file storage doesn't report sizes). With the extension off its stylesheets still load but do nothing.</div>`,
+      `<div class="gcx-speed-acts"><button type="button" class="gcx-speed-run">${rows.length ? 'Run the comparison again' : 'Compare with the extension off'}</button>${rows.length ? '<button type="button" class="gcx-speed-copy">Copy for README</button>' : ''}</div>`,
+    ];
+    if (plan && plan.stopped && !rows.length) parts.push('<div class="gcx-speed-note">The last comparison was stopped before it finished.</div>');
+    for (const r of rows)
+      parts.push(
+        `<div class="gcx-speed-k">${esc(r.k)}</div>`,
+        `<div class="gcx-speed-row"><span>Content on screen</span><b>${benchMs(r.content[0])} → ${benchMs(r.content[1])} <i>${benchVs(r.content[0], r.content[1], 'sooner', 'later')}</i></b></div>`,
+        `<div class="gcx-speed-row"><span>Page busy</span><b>${benchMs(r.busy[0])} → ${benchMs(r.busy[1])} <i>${benchVs(r.busy[0], r.busy[1], 'less', 'more')}</i></b></div>`,
+        `<div class="gcx-speed-row"><span>Data from Canvas</span><b>${benchKb(r.data[0])} → ${benchKb(r.data[1])} <i>${benchVs(r.data[0], r.data[1], 'less', 'more')}</i></b></div>`,
+        `<div class="gcx-speed-row"><span>Requests</span><b>${r.reqs[0] ?? '?'} → ${r.reqs[1] ?? '?'}</b></div>`,
+        `<div class="gcx-speed-row"><span>Page elements</span><b>${r.nodes[0] ?? '?'} → ${r.nodes[1] ?? '?'}</b></div>`,
+      );
+    if (rows.length && plan.doneAt) parts.push(`<div class="gcx-speed-foot">Off → on, medians of ${Math.min(...rows.map((r) => r.n))}+ loads each · ${esc(new Date(plan.doneAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}</div>`);
+    return `<div class="gcx-speed-cmp">${parts.join('')}</div>`;
+  }
+  function benchMarkdown() {
+    const rows = benchRows();
+    const lines = ['| Page | Content on screen | Page busy | Data from Canvas | Requests |', '| --- | --- | --- | --- | --- |'];
+    for (const r of rows)
+      lines.push(
+        `| ${r.k} | ${benchMs(r.content[0])} → ${benchMs(r.content[1])} (${benchVs(r.content[0], r.content[1], 'sooner', 'later')}) | ${benchMs(r.busy[0])} → ${benchMs(r.busy[1])} | ${benchKb(r.data[0])} → ${benchKb(r.data[1])} | ${r.reqs[0]} → ${r.reqs[1]} |`,
+      );
+    lines.push('', '_Without → with the extension, BetterCanvas on in both; medians of 3 loads each. "Content on screen" is when the largest piece of content was painted._');
+    return lines.join('\n');
+  }
+  function startBench() {
+    const cid = COURSE_ID || (() => {
+      try {
+        return sessionStorage.getItem('gcx:lastClass') || '';
+      } catch {
+        return '';
+      }
+    })() || ((COURSES || [])[0] || {}).id || '';
+    const targets = [{ k: 'Dashboard', url: '/' }];
+    if (cid) targets.push({ k: 'Class home', url: `/courses/${cid}` }, { k: 'Classwork', url: `/courses/${cid}/modules` });
+    const steps = [];
+    // Interleaved (off, on, on, off, off, on) so a warm or cold cache doesn't favour one side.
+    for (const t of targets)
+      for (const off of [1, 0, 0, 1, 1, 0]) steps.push({ k: t.k, off, url: off ? `${t.url}${t.url.includes('?') ? '&' : '?'}gcx-off=1` : t.url });
+    store.set('bench', { running: true, i: 0, steps, results: [], back: location.pathname + location.search, startedAt: Date.now(), lastAt: Date.now() });
+    location.href = steps[0].url;
+  }
+  function logHtml() {
     const pages = (store.get('perf', null) || {}).pages || [];
     const ours = pages.filter((p) => !p.o);
-    if (ours.length < 3) return '<div class="gcx-speed-note">Measuring as you use Canvas. Check back after a few pages.</div>';
+    if (ours.length < 3) return '<div class="gcx-speed-k">As you browse</div><div class="gcx-speed-note">Measuring as you use Canvas. Check back after a few pages.</div>';
     const med = (a) => {
       const x = a.filter((v) => v != null && isFinite(v)).sort((m, n) => m - n);
       return x.length ? Math.round(x[Math.floor(x.length / 2)]) : null;
@@ -4547,7 +4663,7 @@
     const ms = (v) => (v == null ? '?' : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${v} ms`);
     const kb = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.round(b / 1024)} KB`);
     const row = (label, value) => `<div class="gcx-speed-row"><span>${label}</span><b>${value}</b></div>`;
-    const out = [];
+    const out = ['<div class="gcx-speed-k">As you browse</div>'];
     const both = ours.filter((p) => p.c != null && p.f != null);
     if (both.length)
       out.push(
@@ -4581,10 +4697,20 @@
     if ('school' in patch || 'uniform' in patch || 'theme' in patch || 'palette' in patch) applySchoolPref();
     if ('uiFont' in patch || 'art' in patch || 'artAmt' in patch || 'palette' in patch) applyLook();
     html.classList.toggle('gcx-still', !prefs().motion);
+    html.classList.toggle('gcx-bounce', !!prefs().bounce);
     window.dispatchEvent(new CustomEvent('gcx:prefs'));
   }
   function bindSettings(box) {
     box.addEventListener('click', (e) => {
+      if (e.target.closest('.gcx-speed-run')) return startBench();
+      if (e.target.closest('.gcx-speed-copy')) {
+        const md = benchMarkdown();
+        navigator.clipboard.writeText(md).then(
+          () => toast('Copied the comparison as a Markdown table'),
+          () => toast("Couldn't copy"),
+        );
+        return;
+      }
       if (!e.target.closest('.gcx-speed-reset')) return;
       store.set('perf', null);
       const sp = box.querySelector('.gcx-speed');
@@ -5011,6 +5137,12 @@
     .gcx-speed-note { color: var(--gcx-muted, #71717a); line-height: 1.4; }
     .gcx-speed-note a { color: var(--gcx-link, #1a73e8); }
     .gcx-speed-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; color: var(--gcx-muted, #71717a); font-size: 12px; }
+    .gcx-speed-k { margin-top: 8px; font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--gcx-muted, #71717a); }
+    .gcx-speed-row b i { font-style: normal; font-weight: 700; color: var(--gcx-link, #1a73e8); margin-left: 4px; }
+    .gcx-speed-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+    .gcx-speed-acts button { pointer-events: auto; padding: 6px 12px; border: 1px solid var(--gcx-border, #e4e4e7); border-radius: 16px; background: none; color: var(--gcx-text, #18181b); font: inherit; font-weight: 600; cursor: pointer; }
+    .gcx-speed-acts button:hover { background: var(--gcx-bg2, #f4f4f5); }
+    .gcx-speed-cmp { display: grid; gap: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--gcx-border, #e4e4e7); }
     .gcx-speed-reset { pointer-events: auto; border: 0; background: none; color: var(--gcx-link, #1a73e8); font: inherit; cursor: pointer; text-decoration: underline; }
     .gcx-set-tone { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--gcx-bg2, #f4f4f5); }
     .gcx-set-tone button { flex: 1; height: 30px; border: 0; border-radius: 8px; background: none; color: var(--gcx-muted, #71717a); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
@@ -6758,25 +6890,44 @@
   snapTheme();
   themeObserver.observe(document.head, { childList: true, subtree: true, characterData: true });
 
-  // A small tag by the cursor on things whose click isn't obvious ("Open announcement").
+  // A small card by the cursor on things whose click isn't obvious ("Open announcement", where a
+  // pin opens). Same card, look and placement as the Classwork link preview (placeByPointer).
   {
     let tip = null;
     let on = null;
     let mod = false; // Ctrl / Cmd held: a link click opens a new tab
+    let last = null; // the last pointer position
     const hide = () => {
       on = null;
-      tip?.classList.remove('in');
+      tip?.classList.remove('show');
     };
-    const tipText = (t) => {
-      if (t.dataset.gcxTip) return t.dataset.gcxTip;
-      const name = t.matches('a.gcx-card-link') ? t.getAttribute('aria-label') || '' : '';
-      return `${name ? name + ' · ' : ''}${t.target === '_blank' || mod ? 'Opens in a new tab' : 'Opens in this tab'}`;
+    const info = (t) => {
+      if (t.dataset.gcxTip) return { title: t.dataset.gcxTip, icon: t.dataset.gcxTipIcon || 'open' };
+      const name = (t.getAttribute('aria-label') || t.textContent || '').replace(/\s+/g, ' ').trim();
+      return { title: name || 'Link', sub: t.target === '_blank' || mod ? 'Opens in a new tab' : 'Opens in this tab', icon: t.target === '_blank' || mod ? 'open' : 'link' };
+    };
+    const draw = (t) => {
+      const i = info(t);
+      const key = `${i.title}|${i.sub || ''}`;
+      if (tip.dataset.key === key) return;
+      tip.dataset.key = key;
+      tip.innerHTML = `<div class="gcx-lc-row"><span class="gcx-lc-fav">${svg(i.icon, 16)}</span><span class="gcx-lc-tx"><b></b>${i.sub ? '<small></small>' : ''}</span></div>`;
+      tip.querySelector('b').textContent = i.title;
+      if (i.sub) tip.querySelector('small').textContent = i.sub;
+    };
+    const ensure = () => {
+      if (tip) return;
+      tip = el('<div class="gcx-linkcard gcx-cursor-tip" aria-hidden="true"></div>');
+      document.body.append(tip);
     };
     const onKey = (e) => {
       const m = e.ctrlKey || e.metaKey;
       if (m === mod) return;
       mod = m;
-      if (on && tip) tip.textContent = tipText(on);
+      if (on && tip) {
+        draw(on);
+        if (last) placeByPointer(tip, last);
+      }
     };
     addEventListener('keydown', onKey, true);
     addEventListener('keyup', onKey, true);
@@ -6784,45 +6935,31 @@
       'pointermove',
       (e) => {
         if (e.pointerType !== 'mouse') return;
-        // Pins and card shortcuts say where they open.
+        last = { clientX: e.clientX, clientY: e.clientY };
         const t = e.target.closest && e.target.closest('[data-gcx-tip], .gcx-link > a, a.gcx-card-link');
         if (!t) return on && hide();
-        if (!tip) {
-          tip = document.createElement('div');
-          tip.className = 'gcx-cursor-tip';
-          tip.setAttribute('aria-hidden', 'true');
-          document.body.append(tip);
-        }
+        ensure();
         mod = e.ctrlKey || e.metaKey;
-        if (on !== t || tip.textContent !== tipText(t)) {
-          on = t;
-          tip.textContent = tipText(t);
-          tip.classList.add('in');
-        }
-        const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8);
-        const y = Math.min(e.clientY + 18, innerHeight - tip.offsetHeight - 8);
-        tip.style.transform = `translate(${x}px, ${y}px)`;
+        on = t;
+        draw(t);
+        tip.classList.add('show');
+        placeByPointer(tip, last);
       },
       { passive: true },
     );
     for (const t of ['pointerdown', 'scroll', 'blur']) addEventListener(t, hide, { passive: true, capture: true });
-    // Leaving the window fast sends no last move: drop the tag then too.
+    // Leaving the window fast sends no last move: drop it then too.
     document.addEventListener('pointerout', (e) => !e.relatedTarget && hide(), { passive: true });
-    // Keyboard focus on a shortcut shows the same tag under it (the icon has no visible name).
+    // Keyboard focus on a shortcut shows the same card just under it (the icon has no visible name).
     document.addEventListener('focusin', (e) => {
       const t = e.target.closest && e.target.closest('a.gcx-card-link, .gcx-link > a, [data-gcx-tip]');
       if (!t || !t.matches(':focus-visible')) return;
-      if (!tip) {
-        tip = document.createElement('div');
-        tip.className = 'gcx-cursor-tip';
-        tip.setAttribute('aria-hidden', 'true');
-        document.body.append(tip);
-      }
+      ensure();
       on = t;
-      tip.textContent = tipText(t);
-      tip.classList.add('in');
+      draw(t);
+      tip.classList.add('show');
       const r = t.getBoundingClientRect();
-      tip.style.transform = `translate(${Math.max(8, Math.min(r.left, innerWidth - tip.offsetWidth - 8))}px, ${Math.min(r.bottom + 6, innerHeight - tip.offsetHeight - 8)}px)`;
+      placeByPointer(tip, { clientX: r.left + r.width / 2, clientY: r.bottom - 8 });
     });
     document.addEventListener('focusout', () => on && hide());
   }
@@ -6908,6 +7045,7 @@
   applySchoolPref();
   applyLook();
   html.classList.toggle('gcx-still', !prefs().motion);
+  html.classList.toggle('gcx-bounce', !!prefs().bounce);
   // Elements ease in one by one after a page change; stop once the page has settled so later
   // refreshes and redraws don't replay it.
   setTimeout(() => html.classList.remove('gcx-enter'), 1600);

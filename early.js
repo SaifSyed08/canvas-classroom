@@ -1,6 +1,11 @@
 // Runs at document_start: sets the layout classes before Canvas paints so the old
 // nav never flashes. classroom.js reads the same classes and data attributes.
 (() => {
+  // ?gcx-off=1: this page runs without the extension (the speed comparison's "off" loads).
+  if (/[?&]gcx-off=1(&|$)/.test(location.search)) {
+    document.documentElement.dataset.gcxOff = '1';
+    return;
+  }
   if (window.top !== window) return;
   const html = document.documentElement;
   const path = location.pathname;

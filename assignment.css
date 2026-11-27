@@ -380,8 +380,16 @@ html.gcx-asg:not(.gcx-asg-reveal) :is([data-testid="student-footer"], #sequence_
 html.gcx-asg:not(.gcx-asg-reveal) :is([data-testid="student-footer"], #sequence_footer, .module-sequence-footer) :is(button, a, [role="button"], input, label, select, textarea, [tabindex]) { pointer-events: auto; }
 html.gcx-asg:not(.gcx-asg-reveal) :is([data-testid="student-footer"], #sequence_footer, .module-sequence-footer) :is(button, a) { box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18) !important; }
 
-@media (prefers-reduced-motion: no-preference) {
-  html:not(.gcx-still) .gcx-asg-full:hover .gcx-svg { animation: gcx-ic-pop .3s ease-out; }
-  html:not(.gcx-still) .gcx-asg-copy:hover .gcx-svg { animation: gcx-ic-lift .3s ease-out; }
-  html:not(.gcx-still) .gcx-asg-chip:hover .gcx-asg-chip-ic { animation: gcx-ic-lift .3s ease-out; }
+/* the bar around Previous / Next (assignment.js finds it: .gcx-floatbar) is see-through and lets
+   clicks through; only its buttons are solid. While Canvas's own block is open it stays as it is. */
+html.gcx-asg:not(.gcx-asg-reveal) .gcx-floatbar,
+html.gcx-asg:not(.gcx-asg-reveal) .gcx-floatbar :not(button, a, [role="button"], button *, a *, [role="button"] *) {
+  background: transparent !important; background-color: transparent !important; border-color: transparent !important; box-shadow: none !important;
 }
+html.gcx-asg:not(.gcx-asg-reveal) .gcx-floatbar::before, html.gcx-asg:not(.gcx-asg-reveal) .gcx-floatbar::after { display: none !important; }
+html.gcx-asg:not(.gcx-asg-reveal) .gcx-floatbar { pointer-events: none; }
+html.gcx-asg:not(.gcx-asg-reveal) .gcx-floatbar :is(button, a, [role="button"], input, label, select, textarea, [tabindex]) { pointer-events: auto; }
+html.gcx-asg:not(.gcx-asg-reveal) .gcx-floatbar :is(button, a) { box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18) !important; }
+/* a tool's Full screen button sits in the bottom corner of its box */
+html.gcx-asg-tool .gcx-asg-full-tool { top: auto; bottom: 12px; right: 12px; }
+.gcx-asg-embed > .gcx-asg-full { top: auto; bottom: 8px; right: 8px; }

@@ -7,6 +7,7 @@
 // `?gcx-original=1` shows Canvas's own page.
 (() => {
   'use strict';
+  if (document.documentElement.dataset.gcxOff) return; // the speed comparison's "extension off" loads
   const T0 = performance.now();
   const gcx = window.gcx;
   if (!gcx || window.top !== window) return;

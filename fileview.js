@@ -3,6 +3,7 @@
 // iframe); Office files use Canvas's own DocViewer; images and media use native elements.
 (() => {
   'use strict';
+  if (document.documentElement.dataset.gcxOff) return; // the speed comparison's "extension off" loads
   if (window.top !== window) return;
   const gcx = window.gcx;
   if (!gcx) return;
@@ -15,6 +16,8 @@
     zoomIn: 'M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14zm2.5-4h-2v2H9v-2H7V9h2V7h1v2h2v1z',
     zoomOut: 'M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14zM7 9h5v1H7z',
     minus: 'M19 13H5v-2h14v2z',
+    code: 'M9.4 16.6L4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0l4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z',
+    eye: 'M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z',
     plus: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
     pdf: 'M20 2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-8.5 7.5c0 .83-.67 1.5-1.5 1.5H9v2H7.5V7H10c.83 0 1.5.67 1.5 1.5v1zm5 2c0 .83-.67 1.5-1.5 1.5h-2.5V7H15c.83 0 1.5.67 1.5 1.5v3zm4-3H19v1h1.5V11H19v2h-1.5V7h3v1.5zM9 9.5h1v-1H9v1zM4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm10 5.5h1v-3h-1v3z',
     slides: 'M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 13H5V6h14v10z',
@@ -102,6 +105,8 @@
         <button type="button" class="gcx-fv-pb gcx-fv-zout" title="Zoom out (Ctrl -)" aria-label="Zoom out">${icon('minus', 18)}</button>
         <button type="button" class="gcx-fv-pct" title="Reset zoom (Ctrl 0)">100%</button>
         <button type="button" class="gcx-fv-pb gcx-fv-zin" title="Zoom in (Ctrl +)" aria-label="Zoom in">${icon('plus', 18)}</button>
+        <span class="gcx-fv-sep gcx-fv-hsep" hidden></span>
+        <button type="button" class="gcx-fv-pb gcx-fv-hview" hidden></button>
         <span class="gcx-fv-sep"></span>
         <label class="gcx-fv-pg"><input type="text" inputmode="numeric" aria-label="Page number" value="1"><span>/ 1</span></label>
       </div>`;
@@ -468,6 +473,19 @@
     fitBtn.title = label;
     fitBtn.setAttribute('aria-label', label);
     fitBtn.innerHTML = icon((state.kind === 'image' ? state.fit === 'auto' : toWidth) ? 'zoomIn' : 'zoomOut');
+    // An HTML file: one toggle between the page and its code (its icon is where it takes you).
+    const hv = ov.querySelector('.gcx-fv-hview');
+    hv.hidden = ov.querySelector('.gcx-fv-hsep').hidden = !state.html;
+    if (state.html) {
+      const toCode = state.htmlView !== 'code';
+      const label = toCode ? 'Show the code' : 'Show the page';
+      if (hv.dataset.to !== (toCode ? 'code' : 'page')) {
+        hv.dataset.to = toCode ? 'code' : 'page';
+        hv.innerHTML = icon(toCode ? 'code' : 'eye', 18);
+      }
+      hv.title = label;
+      hv.setAttribute('aria-label', label);
+    }
     if (state.kind === 'pdf' || state.kind === 'text') {
       pill.hidden = false;
       const paged = state.kind === 'pdf' && state.pages > 0;
@@ -606,6 +624,12 @@
     root.querySelector('.gcx-fv-fit').addEventListener('click', toggleFit);
     root.querySelector('.gcx-fv-zin').addEventListener('click', () => zoomBy(1));
     root.querySelector('.gcx-fv-zout').addEventListener('click', () => zoomBy(-1));
+    root.querySelector('.gcx-fv-hview').addEventListener('click', (e) => {
+      if (!state) return;
+      state.htmlView = e.currentTarget.dataset.to === 'code' ? 'code' : 'page';
+      toFrame({ type: 'htmlView', v: state.htmlView });
+      syncPill();
+    });
     root.querySelector('.gcx-fv-pct').addEventListener('click', resetZoom);
     const stage = root.querySelector('.gcx-fv-stage');
     stage.addEventListener('click', (e) => {
@@ -678,6 +702,7 @@
     const m = e.data || {};
     if (m.gcxfv !== 1) return;
     if (m.type === 'ready') {
+      if (m.html) state.html = true;
       ov.classList.add('ready');
       syncPill();
     } else if (m.type === 'state') {
@@ -685,6 +710,7 @@
       state.pages = m.pages || 0;
       state.zoom = m.zoom || 1;
       state.fit = m.fit || null;
+      if (m.htmlView) state.htmlView = m.htmlView;
       syncPill();
     } else if (m.type === 'progress') {
       const bar = ov.querySelector('.gcx-fv-bar i');

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Even Better Canvas",
-  "version": "0.5.5",
+  "version": "0.6.0",
   "description": "A Google Classroom-inspired interface for Canvas: assignments, file viewer, AI help and more. Requires the BetterCanvas extension.",
   "icons": {
     "16": "icons/icon-16.png",
@@ -58,6 +58,7 @@
         "https://*.inscloudgate.net/*"
       ],
       "js": [
+        "bench.js",
         "classroom.js",
         "pets.js",
         "assignment.js",
@@ -88,5 +89,13 @@
       ],
       "use_dynamic_url": true
     }
-  ]
+  ],
+  "sandbox": {
+    "pages": [
+      "viewer/htmlbox.html"
+    ]
+  },
+  "content_security_policy": {
+    "sandbox": "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals; script-src 'self' 'unsafe-inline' 'unsafe-eval' https:; object-src 'none'"
+  }
 }
