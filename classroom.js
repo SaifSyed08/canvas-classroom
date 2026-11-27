@@ -4576,8 +4576,8 @@
       ${head('fun', 'Fun')}
       ${card('fun')}
         ${toggle('confetti', 'Confetti when you submit', 'Goes seasonal on holidays')}
-        ${toggle('bounce', 'Hover bounce', 'Rows, files and class icons hop a little when you point at them')}
         <div class="gcx-set-row gcx-set-try-row"><button type="button" class="gcx-set-try">Try confetti</button></div>
+        ${toggle('bounce', 'Hover bounce', 'Rows, files and class icons hop a little when you point at them')}
         <div class="gcx-set-pets"></div>
       </div>
       ${head('speed', 'Speed')}
