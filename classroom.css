@@ -273,6 +273,20 @@ html.gcx-takeover #content { padding: 24px 32px 64px !important; }
   color: var(--gcx-text) !important; text-decoration: none !important;
 }
 .gcx-row:hover { background: var(--gcx-bg2); }
+/* To-do: the done circle at the end of a row (shows on hover; filled once checked off). */
+.gcx-todo-body .gcx-row { transition: background-color 0.15s ease, height .2s ease, opacity .2s ease, min-height .2s ease, padding .2s ease; }
+.gcx-row.gcx-gone { height: 0 !important; min-height: 0; padding-top: 0; padding-bottom: 0; opacity: 0; overflow: hidden; }
+.gcx-todo-done {
+  flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin: 0 -4px 0 0; padding: 0;
+  border: 2px solid var(--c, var(--gcx-link)); border-radius: 50%; background: var(--gcx-card); color: transparent; cursor: pointer;
+  opacity: 0; transition: opacity .12s ease, background-color .12s ease, color .12s ease;
+}
+.gcx-todo-done .gcx-svg { width: 16px; height: 16px; fill: currentColor; }
+.gcx-row:hover .gcx-todo-done, .gcx-todo-done:focus-visible, .gcx-todo-done.on { opacity: 1; }
+.gcx-todo-done:hover, .gcx-todo-done:focus-visible { color: var(--c, var(--gcx-link)); background: color-mix(in srgb, var(--c, var(--gcx-link)) 14%, var(--gcx-card)); }
+.gcx-todo-done.on, .gcx-row.gcx-going .gcx-todo-done { opacity: 1; background: var(--c, var(--gcx-link)); color: #fff; }
+.gcx-row.gcx-going .gcx-todo-done { pointer-events: none; }
+@media (hover: none) { .gcx-todo-done { opacity: 1; } }
 .gcx-row:hover .gcx-row-title { color: var(--gcx-text) !important; }
 .gcx-row + .gcx-row, .gcx-pv + .gcx-row { border-top: 1px solid var(--gcx-border); }
 /* Classwork: an assignment opened in place (classroom.js togglePreview) */
@@ -489,6 +503,9 @@ html.gcx[data-gcx-shade="1"] .ic-DashboardCard__header a.gcx-card-ov {
 .gcx-mini-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gcx-mini-item .gcx-svg { flex: none; color: var(--gcx-muted); fill: currentColor; }
 .gcx-mini-item:hover, .gcx-mini-item:focus-visible { background: var(--gcx-bg2); outline: none; }
+.gcx-mini-item.on { color: var(--gcx-link); font-weight: 600; }
+.gcx-mini-item.on .gcx-svg { color: var(--gcx-link); }
+.gcx-mini-item.on .gcx-svg:last-child { margin-left: auto; }
 .gcx-mini-item.danger:hover { color: var(--gcx-red); }
 .gcx-mini-x { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--gcx-muted); cursor: pointer; }
 .gcx-mini-x:hover { background: var(--gcx-bg2); color: var(--gcx-text); }
@@ -937,6 +954,7 @@ html.gcx-swapped.gcx-dash .ic-DashboardCard { animation: none !important; }
 .gcx-post-tx b { font-weight: 600; }
 .gcx-post-tx small { font-size: 12px; color: var(--gcx-muted); margin-top: 2px; }
 .gcx-post-files { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0 54px; }
+.gcx-ann-files { margin: 12px 0 0; }
 .gcx-post-file {
   display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 6px 12px 6px 8px; border: 1px solid var(--gcx-border); border-radius: 8px;
   color: var(--gcx-text) !important; text-decoration: none !important; font-size: 13px; transition: background-color 0.15s ease;
@@ -1091,8 +1109,8 @@ html.gcx-topic :is([data-testid="splitscreenButton"], [data-testid="ExpandCollap
 }
 html.gcx-topic :is([data-testid="splitscreenButton"], [data-testid="ExpandCollapseThreads-button"], [data-testid="discussion-topic-reply"]):hover [class*="baseButton__content"] { background: var(--gcx-bg2) !important; }
 /* An announcement has few replies (often none): the search / filter / sort bar is clutter there.
-   Discussions keep it. Whatever level the bar sits at, only boxes that hold the bar and not the post are hidden. */
-html.gcx-topic body.announcements #module_sequence_footer_container :is(div, span):has([data-testid="toggle-filter-menu"]):not(:has([data-testid="discussion-topic-container"], [data-testid="discussion-root-entry-container"])) { display: none !important; }
+   Discussions keep it. classroom.js marks just the bar (never a box that also holds replies or an editor). */
+html.gcx-topic body.announcements .gcx-annbar-off { display: none !important; }
 
 /* ---------- global announcements on the dashboard: small cards, not banners */
 html.gcx-dash #announcementWrapper { margin: 12px 0 0; }
@@ -1118,6 +1136,22 @@ html.gcx-dash #announcementWrapper .gcx-gn-body.gcx-gn-cut { -webkit-mask-image:
 html.gcx-dash #announcementWrapper .gcx-gn-open .gcx-gn-body { max-height: none; overflow: visible; }
 .gcx-gn-more { display: block; margin: 2px 0 0; padding: 0; border: 0; background: none; color: var(--gcx-link); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .gcx-gn-more[hidden] { display: none; }
+
+/* ---------- a class's grades page: Canvas paints hovered rows and the comment / rubric / score
+   detail rows with fixed light colors, which BetterCanvas's dark mode leaves alone, so in dark
+   mode the text there was white on white. These use the theme's own colors, light or dark. */
+html.gcx-grades #content :is(tr:hover, tr:hover > td, tr:hover > th) { background-color: var(--gcx-bg2) !important; color: var(--gcx-text) !important; }
+html.gcx-grades :is(
+  #grades_summary tr.comments, #grades_summary tr.comments > td, #grades_summary tr.rubric_assessments, #grades_summary tr.rubric_assessments > td,
+  #grades_summary tr.grade_dropped, .comment_list, .comment_list .comment, .comment_thread, .comments_thread, .score_details_table, .score_details_table :is(td, th),
+  .rubric_container, .rubric_container :is(table, td, th, .rubric_title, .rating, .criterion_description),
+  [data-testid*="comment" i], [data-testid*="feedback" i], [data-testid*="rubric" i]
+) { background-color: var(--gcx-card) !important; color: var(--gcx-text) !important; border-color: var(--gcx-border) !important; }
+html.gcx-grades :is(.comment_list, .comment_thread, .comments_thread, .score_details_table, .rubric_container, [data-testid*="comment" i], [data-testid*="feedback" i]) :is(p, td, th, li, .comment_text, .comment_content):not(a, a *) { color: inherit !important; }
+html.gcx-grades :is(.comment_list, .comment_thread, .comments_thread) :is(.comment, .comment_text, .comment_content, .bubble) { background-color: var(--gcx-bg2) !important; border-color: var(--gcx-border) !important; }
+html.gcx-grades :is(.comment_list, .comment_thread, .comments_thread) :is(.signature, .context, .comment_date, time, small) { color: var(--gcx-muted) !important; }
+/* the feedback tray and the grade details panel (newer grades page) */
+html.gcx-grades [class*="tray__content"]:not([class*="gcx"]) { background-color: var(--gcx-card) !important; color: var(--gcx-text) !important; }
 
 /* ---------- /grades: hide a class */
 tr[data-gcx-grade-off] { display: none !important; }

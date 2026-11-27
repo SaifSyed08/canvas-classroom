@@ -25,10 +25,37 @@
   // Page colors from the welcome or Settings (classroom.js saves the style), over BetterCanvas's.
   try {
     const css = JSON.parse(localStorage.getItem('gcx:palette') || 'null');
-    if (typeof css === 'string' && css.startsWith(':root.gcx') && !css.includes('<')) {
+    if (typeof css === 'string' && (css.startsWith(':root.gcx') || css.startsWith('@media (prefers-color-scheme')) && !css.includes('<')) {
       const st = document.createElement('style');
       st.id = 'gcx-palette';
       st.textContent = css;
+      html.append(st);
+    }
+  } catch {}
+  // Light (or System) with BetterCanvas's dark mode on: its dark style is switched off (or left to
+  // the computer's setting) the moment it shows up, so the page doesn't start dark.
+  try {
+    const m = JSON.parse(localStorage.getItem('gcx:darkmedia') || 'null');
+    if (m === 'not all' || m === '(prefers-color-scheme: dark)') {
+      const fix = () => {
+        const d = document.getElementById('darkcss');
+        if (d && d.getAttribute('media') !== m) d.setAttribute('media', m);
+      };
+      const mo = new MutationObserver(fix);
+      mo.observe(document, { childList: true, subtree: true });
+      addEventListener('load', () => setTimeout(() => mo.disconnect(), 3000), { once: true });
+      fix();
+    }
+  } catch {}
+  // Dark (or System) while BetterCanvas's dark mode is off: the saved copy of its dark style.
+  try {
+    const use = JSON.parse(localStorage.getItem('gcx:darkuse') || 'null');
+    const copy = use === 'night' || use === 'system' ? JSON.parse(localStorage.getItem('gcx:darkcopy') || 'null') : null;
+    if (typeof copy === 'string' && !/<\/?style/i.test(copy)) {
+      const st = document.createElement('style');
+      st.id = 'gcx-darkcss';
+      if (use === 'system') st.media = '(prefers-color-scheme: dark)';
+      st.textContent = copy;
       html.append(st);
     }
   } catch {}
@@ -62,6 +89,8 @@
     html.dataset.gcxCourse = course[1];
     // One announcement or discussion: read in a column in the middle (classroom.css).
     if (/^\/(discussion_topics|announcements)\/\d+\/?$/.test(course[2] || '')) html.classList.add('gcx-topic');
+    // A class's grades (classroom.css keeps its rows and comments readable in dark mode).
+    if (/^\/grades(\/|$)/.test(course[2] || '')) html.classList.add('gcx-grades');
   }
 
   // ?gcx-original=1 shows Canvas's own page instead of the replacement view.

@@ -54,12 +54,14 @@
     if (
       /^text\//.test(ct) ||
       /^application\/(json|xml|javascript|x-javascript|x-python|x-r|csv|x-sh|x-yaml|yaml|x-tex|x-ipynb\+json)$/.test(ct) ||
-      ['txt', 'md', 'csv', 'tsv', 'py', 'r', 'rmd', 'qmd', 'java', 'c', 'cpp', 'h', 'hpp', 'js', 'ts', 'json', 'xml', 'sql', 'm', 'sh', 'yml', 'yaml', 'log', 'tex', 'ipynb'].includes(ext)
+      ['txt', 'md', 'csv', 'tsv', 'py', 'r', 'rmd', 'qmd', 'java', 'c', 'cpp', 'h', 'hpp', 'js', 'ts', 'json', 'xml', 'sql', 'm', 'sh', 'html', 'htm', 'yml', 'yaml', 'log', 'tex', 'ipynb'].includes(ext)
     )
       return 'text';
     if (meta.preview_url) return 'office';
     return 'other';
   }
+  const isHtml = (meta) =>
+    /^text\/html/i.test(String(meta['content-type'] || '')) || /\.(html?|xhtml)$/i.test(String(meta.display_name || meta.filename || ''));
   function officeIcon(meta) {
     const ext = (String(meta.display_name || '').match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase() || '';
     if (meta.mime_class === 'ppt' || /^(pptx?|odp|key)$/.test(ext)) return { icon: 'slides', color: '#f9ab00' };
@@ -235,6 +237,7 @@
       if (state !== me) return;
       const q = new URLSearchParams({ src, alt: meta.url || '', mode: kind, o: location.origin, name: meta.display_name || '' });
       if (me.file) q.set('local', '1');
+      if (kind === 'text' && isHtml(meta)) q.set('html', '1');
       const frame = document.createElement('iframe');
       frame.className = 'gcx-fv-frame';
       frame.title = meta.display_name || 'File preview';

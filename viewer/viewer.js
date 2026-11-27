@@ -10,6 +10,8 @@ const MODE = params.get('mode') === 'text' ? 'text' : 'pdf';
 // A file picked on the assignment page but not uploaded yet: its bytes come from the page.
 const LOCAL = params.get('local') === '1';
 const PARENT = params.get('o') || '';
+// An HTML file: shown as the page it draws (no scripts run), or as its code.
+const HTML = MODE === 'text' && params.get('html') === '1';
 const CANVAS_ORIGIN = /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.instructure\.com$/i;
 const FILE_HOSTS = /(^|\.)(instructure\.com|inscloudgate\.net|amazonaws\.com)$/i;
 const PT = 96 / 72; // CSS px per PDF point at 100%
@@ -216,7 +218,11 @@ function applyZoom(z, anchor, mode = null) {
   }
   zoom = z;
   if (MODE === 'pdf') pagesEl.style.setProperty('--scale-factor', z * PT);
-  else textEl.style.setProperty('--zoom', z);
+  else {
+    textEl.style.setProperty('--zoom', z);
+    const hf = document.getElementById('html');
+    if (hf) hf.style.zoom = String(z);
+  }
   if (ref) {
     const r2 = ref.el.getBoundingClientRect();
     const ax = anchor ? anchor.x : ref.x;
@@ -408,12 +414,55 @@ async function openText() {
   let text = new TextDecoder().decode(bytes.subarray(0, max));
   if (bytes.length > max) text += '\n\n… (file truncated; download it to see the rest)';
   textEl.textContent = text;
-  textEl.hidden = false;
+  if (HTML) showHtml(text);
+  else textEl.hidden = false;
   hideStatus();
   pageCount = 0;
   post({ type: 'ready', kind: 'text' });
   scroller.focus({ preventScroll: true });
   sendState();
+}
+
+// HTML: a sandboxed frame with no scripts and an opaque origin, so the file can't reach Canvas,
+// this extension or his cookies. Links open in a new tab. His last choice (page or code) sticks.
+function showHtml(text) {
+  const frame = document.getElementById('html');
+  const bar = document.getElementById('htmlbar');
+  // Pictures, styles and fonts may load (the page should look right); nothing else does.
+  const head = '<meta charset="utf-8"><base target="_blank"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; img-src https: data: blob:; style-src &#39;unsafe-inline&#39; https:; font-src https: data:; media-src https: data:">'.replace(/&#39;/g, "'");
+  const HEAD = /<head(\s[^>]*)?>/i;
+  const DOCTYPE = /^\s*(<!doctype[^>]*>)/i;
+  // Into the file's own <head>; with none, a <head> of ours after its doctype (so the page keeps
+  // its standards mode).
+  if (HEAD.test(text)) frame.srcdoc = text.replace(HEAD, (m) => m + head);
+  else if (DOCTYPE.test(text)) frame.srcdoc = text.replace(DOCTYPE, (m) => `${m}<head>${head}</head>`);
+  else frame.srcdoc = `<!doctype html><head>${head}</head>${text}`;
+  // A click in the page moves focus into it; leaving it brings the keys (Esc, zoom) back here.
+  frame.addEventListener('mouseleave', () => {
+    if (document.activeElement === frame) scroller.focus({ preventScroll: true });
+  });
+  let view = 'page';
+  try {
+    if (localStorage.getItem('gcx:htmlView') === 'code') view = 'code';
+  } catch {}
+  const set = (v) => {
+    view = v;
+    frame.hidden = v !== 'page';
+    textEl.hidden = v === 'page';
+    bar.querySelectorAll('button').forEach((b) => {
+      b.classList.toggle('on', b.dataset.v === v);
+      b.setAttribute('aria-selected', String(b.dataset.v === v));
+    });
+    try {
+      localStorage.setItem('gcx:htmlView', v);
+    } catch {}
+  };
+  bar.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (b && b.dataset.v !== view) set(b.dataset.v);
+  });
+  bar.hidden = false;
+  set(view);
 }
 
 // ---------------------------------------------------------------- input
@@ -461,10 +510,10 @@ document.addEventListener('keydown', (e) => {
 // A click on the dark space around the pages closes the viewer (like Drive).
 let downOnBackdrop = false;
 scroller.addEventListener('mousedown', (e) => {
-  downOnBackdrop = e.button === 0 && !e.target.closest('.page, #text');
+  downOnBackdrop = e.button === 0 && !e.target.closest('.page, #text, #html');
 });
 scroller.addEventListener('click', (e) => {
-  if (downOnBackdrop && !e.target.closest('.page, #text') && !String(window.getSelection() || '')) post({ type: 'backdrop' });
+  if (downOnBackdrop && !e.target.closest('.page, #text, #html') && !String(window.getSelection() || '')) post({ type: 'backdrop' });
   downOnBackdrop = false;
 });
 

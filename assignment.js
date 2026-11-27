@@ -1036,6 +1036,7 @@
     return `<div class="gcx-asg-compose">${items.join('')}
       <div class="gcx-asg-add-wrap">
         <button type="button" class="gcx-asg-add" data-add aria-haspopup="menu" aria-expanded="false"${S.busy ? ' disabled' : ''}>${svg('add', 20)}Add or create</button>
+        ${S.ours.includes('file') && (!d.type || d.type === 'file') ? '<div class="gcx-asg-drophint">or drop files here</div>' : ''}
         <div class="gcx-asg-menu" role="menu" aria-label="Add or create" hidden>${menu.join('')}${menu.length ? '<hr>' : ''}${extra.join('')}</div>
         <input type="file" data-files multiple hidden${accept}>
       </div>
@@ -1170,20 +1171,69 @@
       work.querySelector(pick === 'text' ? '[data-text]' : '[data-url]')?.focus();
     });
     input.addEventListener('change', () => {
-      const exts = extsOf();
       const picked = [...input.files];
-      const ok = picked.filter((f) => !exts.length || exts.includes((f.name.match(/\.([^.]+)$/) || [])[1]?.toLowerCase()));
-      if (ok.length < picked.length) gcx.toast(`Only ${exts.map((x) => x.toUpperCase()).join(', ')} files can be turned in here`);
-      if (ok.length) {
-        S.draft.type = 'file';
-        S.draft.files.push(...ok.map((file) => ({ file, id: null })));
-        saveDraft();
-      }
       input.value = '';
-      renderWork();
-      work.querySelector('[data-turnin]:not([disabled])')?.focus();
+      addFiles(picked);
     });
   }
+  // Files picked or dropped: the ones this assignment takes join the draft.
+  function addFiles(picked) {
+    const exts = extsOf();
+    const ok = picked.filter((f) => !exts.length || exts.includes((f.name.match(/\.([^.]+)$/) || [])[1]?.toLowerCase()));
+    if (ok.length < picked.length) gcx.toast(exts.length ? `Only ${exts.map((x) => x.toUpperCase()).join(', ')} files can be turned in here` : 'Folders can’t be turned in; drop the files inside');
+    if (ok.length) {
+      S.composing = true;
+      S.draft.type = 'file';
+      S.draft.files.push(...ok.map((file) => ({ file, id: null })));
+      saveDraft();
+    }
+    renderWork();
+    work.querySelector('[data-turnin]:not([disabled])')?.focus();
+  }
+  // Drag and drop: files dropped anywhere on the assignment are added to Your work (no file
+  // dialog). Only when it takes files right now; Canvas's own block keeps its drops.
+  const takesFiles = () => S.own && (S.ours || []).includes('file') && openState().open && !S.busy && (!S.draft.type || S.draft.type === 'file');
+  const draggingFiles = (e) => [...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files');
+  const workCard = view.querySelector('.gcx-asg-work');
+  let dragDepth = 0;
+  const dragOff = () => {
+    dragDepth = 0;
+    workCard.classList.remove('gcx-asg-drop');
+  };
+  view.addEventListener('dragenter', (e) => {
+    if (!draggingFiles(e) || !takesFiles()) return;
+    e.preventDefault();
+    dragDepth++;
+    workCard.classList.add('gcx-asg-drop');
+  });
+  view.addEventListener('dragover', (e) => {
+    if (!draggingFiles(e)) return;
+    // Always ours: a file let through would make Chrome open it in place of the page (and the draft).
+    e.preventDefault();
+    e.dataTransfer.dropEffect = takesFiles() ? 'copy' : 'none';
+  });
+  view.addEventListener('dragleave', (e) => {
+    if (!draggingFiles(e)) return;
+    if (--dragDepth <= 0) dragOff();
+  });
+  view.addEventListener('drop', (e) => {
+    if (!draggingFiles(e)) return dragOff();
+    e.preventDefault();
+    dragOff();
+    if (!takesFiles()) {
+      gcx.toast(S.busy ? 'Wait for the turn-in to finish' : S.draft.type && S.draft.type !== 'file' ? 'Remove what you added to turn in files instead' : 'Files can’t be turned in here right now');
+      return;
+    }
+    // Folders come through as entries with no type and size 0 (or a read error): leave them out.
+    const items = [...(e.dataTransfer.items || [])];
+    const files = items.length
+      ? items.filter((it) => it.kind === 'file' && !(it.webkitGetAsEntry && it.webkitGetAsEntry()?.isDirectory)).map((it) => it.getAsFile()).filter(Boolean)
+      : [...e.dataTransfer.files];
+    const folders = (items.length || e.dataTransfer.files.length) - files.length;
+    if (folders > 0 && !files.length) return gcx.toast('Folders can’t be turned in; drop the files inside');
+    if (files.length) addFiles(files);
+  });
+  addEventListener('dragend', dragOff);
   // A click anywhere else closes the menu.
   document.addEventListener('pointerdown', (e) => {
     const menu = work.querySelector('.gcx-asg-menu');

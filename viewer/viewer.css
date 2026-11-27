@@ -24,6 +24,14 @@ body { overflow: hidden; }
   font: calc(13px * var(--zoom, 1)) / 1.55 ui-monospace, "Cascadia Code", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4;
 }
 #text[hidden] { display: none; }
+#html { display: block; margin: 60px auto 96px; width: min(1100px, calc(100% - 48px)); height: calc(100vh - 156px); border: 0; border-radius: 4px; background: #fff; box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
+#html[hidden] { display: none; }
+body:has(#htmlbar:not([hidden])) #text { margin-top: 60px; }
+#htmlbar { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 2px; padding: 3px; border-radius: 18px; background: rgba(32,33,36,0.85); z-index: 3; }
+#htmlbar[hidden] { display: none; }
+#htmlbar button { border: 0; border-radius: 15px; padding: 6px 16px; background: none; color: rgba(255,255,255,0.8); font: 500 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; cursor: pointer; }
+#htmlbar button:hover { color: #fff; }
+#htmlbar button.on { background: #8ab4f8; color: #202124; }
 
 #status { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; pointer-events: none; transition: opacity 0.25s ease; }
 #status.gone { opacity: 0; }

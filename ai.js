@@ -579,8 +579,278 @@
         };
       },
     },
+    {
+      name: 'make_file',
+      label: 'Writing the file',
+      description:
+        'Make a text file the student can download (a button under your reply): Markdown notes, a study guide, a summary that compiles several files, a CSV, an .html page, code. Use when they ask for a file, a document, notes as a file, or to compile things into one file. Write the whole content here; do not paste it into the reply too.',
+      parameters: obj(
+        {
+          name: { type: 'string', description: 'File name with extension, e.g. "Exam 2 study guide.md". Defaults to .md' },
+          content: { type: 'string', description: 'The full file content' },
+        },
+        ['name', 'content'],
+      ),
+      run: async ({ name, content }) => {
+        const text = String(content ?? '');
+        if (!text.trim()) return { error: 'The file is empty' };
+        if (text.length > MADE_MAX) return { error: `Too long (${text.length} characters; the most is ${MADE_MAX}). Split it into several files.` };
+        if (madeFiles.reduce((n, f) => n + (f.content ? f.content.length : 0), 0) + text.length > MADE_MAX * 2) return { error: 'Too much in this answer already' };
+        // Text and code only: course text the model read can't talk it into a .bat or .exe.
+        let fname = safeName(name, 'md');
+        if (!TEXT_EXT.test(fname)) fname += '.txt';
+        madeFiles.push({ kind: 'text', name: fname, content: text });
+        return { ok: true, name: fname, note: 'A download button for it appears under your reply. Say what is in it in a line or two.' };
+      },
+    },
+    {
+      name: 'make_zip',
+      label: 'Bundling the files',
+      description:
+        'Bundle Canvas files (by file_id, from list_files, list_modules, get_assignment and so on) into one .zip the student can download (a button under your reply), optionally in folders. Files you made with make_file in this answer can go in too. Use when they ask to download, collect, zip or bundle several files.',
+      parameters: obj(
+        {
+          name: { type: 'string', description: 'Zip name, e.g. "Genetics lecture slides.zip"' },
+          files: {
+            type: 'array',
+            description: 'Canvas files to include',
+            items: obj({ file_id: ID, folder: { type: 'string', description: 'Optional folder inside the zip, e.g. "Week 3"' } }, ['file_id']),
+          },
+          include_made: { type: 'boolean', description: 'Also put the files you made with make_file in this answer into the zip' },
+        },
+        ['name'],
+      ),
+      run: async ({ name, files, include_made }) => {
+        const list = Array.isArray(files) ? files.slice(0, ZIP_MAX_FILES + 1) : [];
+        if (list.length > ZIP_MAX_FILES) return { error: `At most ${ZIP_MAX_FILES} files in one zip` };
+        for (const f of list) if (!f || !/^\d+$/.test(String(f.file_id))) return { error: 'file_id must be a numeric Canvas id' };
+        const metas = await Promise.all(list.map((f) => api(`/files/${f.file_id}`).then((m) => ({ m, f }), (e) => ({ f, err: e.message || 'not found' }))));
+        const items = [];
+        const skipped = [];
+        const seen = new Set();
+        let total = 0;
+        for (const { m, f, err } of metas) {
+          if (err || !m || m.locked_for_user || !m.url) {
+            skipped.push({ file_id: f.file_id, why: err || 'locked or no download link' });
+            continue;
+          }
+          if ((m.size || 0) > ZIP_FILE_MAX) {
+            skipped.push({ file_id: f.file_id, why: `${Math.round(m.size / 1e6)} MB, over the ${ZIP_FILE_MAX / 1e6} MB a file can be` });
+            continue;
+          }
+          const folder = safeFolder(f.folder);
+          if (seen.has(`${m.id}|${folder}`)) continue;
+          seen.add(`${m.id}|${folder}`);
+          total += m.size || 0;
+          items.push({ id: String(m.id), name: m.display_name || m.filename || `file-${m.id}`, size: m.size || 0, folder });
+        }
+        if (total > ZIP_MAX_BYTES) return { error: `Those files are ${Math.round(total / 1e6)} MB together; the most for one zip is ${Math.round(ZIP_MAX_BYTES / 1e6)} MB. Split it up.` };
+        const texts = include_made ? madeFiles.filter((x) => x.kind === 'text').map((x) => ({ name: x.name })) : [];
+        if (!items.length && !texts.length) return { error: 'Nothing to put in the zip', skipped };
+        madeFiles.push({ kind: 'zip', name: safeName(name, 'zip', true), items, texts });
+        return {
+          ok: true,
+          files: items.length + texts.length,
+          size_mb: +(total / 1e6).toFixed(1),
+          skipped: skipped.length ? skipped : undefined,
+          note: 'A download button for the zip appears under your reply.',
+        };
+      },
+    },
   ];
   const TOOL_BY = new Map(TOOLS.map((t) => [t.name, t]));
+
+  // ---------------------------------------------------------------- files the assistant makes
+  // make_file / make_zip collect into madeFiles during one answer; the answer keeps them (as
+  // download buttons under it). A zip's Canvas files are downloaded only when its button is
+  // clicked, through the service worker (it can reach Canvas's file storage; the page can't).
+  const MADE_MAX = 400000;
+  const ZIP_MAX_FILES = 60;
+  const ZIP_MAX_BYTES = 150e6;
+  const ZIP_FILE_MAX = 40e6; // background.js's limit for one file
+  let madeFiles = [];
+  // Saved chats keep made files only up to a size (sessionStorage holds about 5 MB for the whole
+  // site); a bigger one keeps its button, which then says to ask again.
+  const KEEP_FILE = 150000;
+  const leanFiles = (msgs, cap) =>
+    msgs.map((m) =>
+      m.files && m.files.some((f) => f.content && f.content.length > cap)
+        ? { ...m, files: m.files.map((f) => (f.content && f.content.length > cap ? { ...f, content: '', gone: true } : f)) }
+        : m,
+    );
+  const BAD_CHARS = /[\u0000-\u001f<>:"|?*]+/g;
+  const safeName = (n, ext, forceExt = false) => {
+    let s = String(n || '').split(/[\\/]/).pop().replace(BAD_CHARS, '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'file';
+    if (/^\.+$/.test(s)) s = 'file';
+    const has = forceExt ? s.toLowerCase().endsWith('.' + ext) : /\.[a-z0-9]{1,8}$/i.test(s);
+    if (!has) s += '.' + ext;
+    return s;
+  };
+  const safeFolder = (f) =>
+    String(f || '')
+      .split(/[\\/]+/)
+      .map((p) => p.replace(BAD_CHARS, '').replace(/[. ]+$/, '').trim())
+      .filter((p) => p && p !== '.' && p !== '..')
+      .slice(0, 4)
+      .join('/')
+      .slice(0, 120);
+  const TEXT_EXT = /\.(md|markdown|txt|csv|tsv|html?|json|xml|tex|bib|py|ipynb|r|rmd|qmd|m|java|c|cpp|h|hpp|js|ts|css|sql|ya?ml|log)$/i;
+  const TEXT_MIME = { md: 'text/markdown', txt: 'text/plain', csv: 'text/csv', tsv: 'text/tab-separated-values', html: 'text/html', htm: 'text/html', json: 'application/json', xml: 'application/xml' };
+  function saveBlob(blob, name) {
+    const u = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = u;
+    a.download = name;
+    a.style.display = 'none';
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 60000);
+  }
+  // A plain (stored, not compressed) zip: class files are mostly PDFs and Office files, which are
+  // compressed already. UTF-8 names; under 4 GB.
+  const CRC = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+  const crc32 = (b) => {
+    let c = 0xffffffff;
+    for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  function zipBlob(entries) {
+    const enc = new TextEncoder();
+    const now = new Date();
+    const time = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+    const date = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+    const parts = [];
+    const central = [];
+    let offset = 0;
+    for (const e of entries) {
+      const name = enc.encode(e.name);
+      const crc = crc32(e.data);
+      const head = new DataView(new ArrayBuffer(30));
+      head.setUint32(0, 0x04034b50, true);
+      head.setUint16(4, 20, true);
+      head.setUint16(6, 0x0800, true); // UTF-8 names
+      head.setUint16(10, time, true);
+      head.setUint16(12, date, true);
+      head.setUint32(14, crc, true);
+      head.setUint32(18, e.data.length, true);
+      head.setUint32(22, e.data.length, true);
+      head.setUint16(26, name.length, true);
+      parts.push(head.buffer, name, e.data);
+      const cd = new DataView(new ArrayBuffer(46));
+      cd.setUint32(0, 0x02014b50, true);
+      cd.setUint16(4, 20, true);
+      cd.setUint16(6, 20, true);
+      cd.setUint16(8, 0x0800, true);
+      cd.setUint16(12, time, true);
+      cd.setUint16(14, date, true);
+      cd.setUint32(16, crc, true);
+      cd.setUint32(20, e.data.length, true);
+      cd.setUint32(24, e.data.length, true);
+      cd.setUint16(28, name.length, true);
+      cd.setUint32(42, offset, true);
+      central.push(cd.buffer, name);
+      offset += 30 + name.length + e.data.length;
+    }
+    const cdSize = central.reduce((n, p) => n + p.byteLength, 0);
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true);
+    end.setUint16(8, entries.length, true);
+    end.setUint16(10, entries.length, true);
+    end.setUint32(12, cdSize, true);
+    end.setUint32(16, offset, true);
+    return new Blob([...parts, ...central, end.buffer], { type: 'application/zip' });
+  }
+  const fromB64 = (s) => {
+    const bin = atob(s);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  };
+  // One Canvas file's bytes (a fresh signed link each time: they expire).
+  async function canvasFileBytes(id) {
+    const m = await api(`/files/${id}`);
+    if (!m || m.locked_for_user || !m.url) throw new Error('locked');
+    const r = await chrome.runtime.sendMessage({ type: 'gcxFileBytes', url: m.url, size: m.size || 0 });
+    if (!r || r.error) throw new Error((r && r.error) || 'download failed');
+    return fromB64(r.b64);
+  }
+  async function downloadMade(f, btn, msg = {}) {
+    if (f.gone) {
+      gcx.toast(`${f.name} was too big to keep after the page changed. Ask for it again.`);
+      return;
+    }
+    if (f.kind === 'text') {
+      const ext = (f.name.match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase() || '';
+      saveBlob(new Blob([f.content], { type: `${TEXT_MIME[ext] || 'text/plain'};charset=utf-8` }), f.name);
+      return;
+    }
+    if (btn.dataset.busy) return;
+    btn.dataset.busy = '1';
+    const label = btn.querySelector('small');
+    const was = label.textContent;
+    const entries = [];
+    const used = new Set();
+    // Two files with one name in one folder: the second becomes "name (2).ext".
+    const unique = (path) => {
+      let p = path;
+      for (let n = 2; used.has(p.toLowerCase()); n++) p = path.replace(/(\.[^./]+)?$/, (x) => ` (${n})${x}`);
+      used.add(p.toLowerCase());
+      return p;
+    };
+    const failed = [];
+    try {
+      let i = 0;
+      for (const it of f.items) {
+        label.textContent = `${++i} of ${f.items.length}…`;
+        try {
+          const data = await canvasFileBytes(it.id);
+          // Names are the instructor's: no path parts, no characters Windows refuses, no trailing dots.
+          let base = it.name.replace(/[\\/]/g, '_').replace(BAD_CHARS, '').replace(/[. ]+$/, '').trim().slice(0, 150);
+          if (!base || /^\.+$/.test(base)) base = 'file';
+          entries.push({ name: unique((it.folder ? it.folder + '/' : '') + base), data });
+        } catch {
+          failed.push(it.name);
+        }
+      }
+      const enc = new TextEncoder();
+      // The text files made with it (kept on the same message).
+      for (const t of f.texts || []) {
+        const src = (msg.files || []).find((x) => x.kind === 'text' && x.name === t.name);
+        if (src && src.content) entries.push({ name: unique(t.name), data: enc.encode(src.content) });
+        else if (t.content) entries.push({ name: unique(t.name), data: enc.encode(t.content) });
+        else failed.push(t.name);
+      }
+      if (!entries.length) throw new Error('none of the files could be downloaded');
+      label.textContent = 'Zipping…';
+      saveBlob(zipBlob(entries), f.name);
+      if (failed.length) gcx.toast(`Left out ${failed.length} that couldn't be downloaded: ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? '…' : ''}`);
+    } catch (e) {
+      gcx.toast(`Couldn't make the zip: ${e.message || e}`);
+    } finally {
+      label.textContent = was;
+      delete btn.dataset.busy;
+    }
+  }
+  const madeHtml = (m, i) =>
+    m.files && m.files.length
+      ? `<div class="gcx-ask-files">${m.files
+          .map(
+            (f, j) =>
+              `<button type="button" class="gcx-ask-dl" data-dl="${i}:${j}" title="Download ${esc(f.name)}">${icon(f.kind === 'zip' ? ICON.zip : ICON.doc, 20)}<span>${esc(f.name)}</span><small>${
+                f.kind === 'zip' ? `${f.items.length + (f.texts || []).length} files` : f.content.length > 2048 ? `${Math.round(f.content.length / 1024)} KB` : 'Text'
+              }</small>${icon(ICON.download, 18)}</button>`,
+          )
+          .join('')}</div>`
+      : '';
 
   // Set by the open_page tool; followed once the answer has finished, but only if his own
   // question asked to go somewhere (navAllowed). Otherwise it becomes a link under the reply.
@@ -636,7 +906,8 @@
       "- The reply appears in a small overlay about 420px wide. Lead with the answer. Keep it short: a sentence or a few bullets, no preamble, no closing offers. No tables wider than 3 columns.",
       '- Link Canvas items with markdown links using the url fields from the tools (relative /courses/... links are fine), e.g. [Exam 2](/courses/1/assignments/2).',
       '- Give dates in their local time like "Wed, Oct 28 at 1:00 PM", and say "today"/"tomorrow" when that applies.',
-      '- You can only read. You cannot submit, post, message, or change anything; say so if asked, and link the page where they can do it.',
+      '- You can only read Canvas. You cannot submit, post, message, or change anything; say so if asked, and link the page where they can do it.',
+      '- You can make files for them to download: make_file writes a text file (Markdown notes, a study guide, a summary that compiles several files, CSV, HTML); make_zip bundles Canvas files (and files you made) into one .zip. Use them when they ask for a file, a download, or to compile, collect or zip things; read the files first when their content is needed. The download buttons show under your reply by themselves, so never write a link to the file.',
       '- If they ask to go to, open or be taken to a page, find its URL (with the tools if needed) and call open_page, then reply in one short line like "Opening your Genetics grades." Only do this when they ask.',
       '- If a tool fails or something is hidden by the instructor, say what you could not get.',
     ].join('\n');
@@ -765,8 +1036,12 @@
   const saveHist = () => {
     if (hist.msgs.length) hist.at = Date.now();
     try {
-      sessionStorage.setItem(HKEY, JSON.stringify(hist));
-    } catch {}
+      sessionStorage.setItem(HKEY, JSON.stringify({ ...hist, msgs: leanFiles(hist.msgs, KEEP_FILE) }));
+    } catch {
+      try {
+        sessionStorage.setItem(HKEY, JSON.stringify({ ...hist, msgs: leanFiles(hist.msgs, 0) }));
+      } catch {}
+    }
     // Only a settled chat goes to the shared copy: a question still being answered in this tab
     // would show up unanswered (and out of thread) if another tab brought it back.
     const last = hist.msgs[hist.msgs.length - 1];
@@ -795,7 +1070,7 @@
   const LAST_MSGS = 40;
   const LAST_BYTES = 150000;
   function saveLast() {
-    let msgs = hist.msgs.slice(-LAST_MSGS).map((m) => (m.text && m.text.length > 12000 ? { ...m, text: m.text.slice(0, 12000) + '\n…(cut off)' } : m));
+    let msgs = leanFiles(hist.msgs.slice(-LAST_MSGS), 20000).map((m) => (m.text && m.text.length > 12000 ? { ...m, text: m.text.slice(0, 12000) + '\n…(cut off)' } : m));
     let rec = { msgs, prev: hist.prev || null, at: hist.at || Date.now() };
     while (JSON.stringify(rec).length > LAST_BYTES && msgs.length > 2) rec = { ...rec, msgs: (msgs = msgs.slice(2)) };
     try {
@@ -817,6 +1092,9 @@
     stop: 'M8 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z',
     plus: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
     close: 'M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
+    zip: 'M20 6h-8l-2-2H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-2 6h-2v2h2v2h-2v2h-2v-2h2v-2h-2v-2h2v-2h-2V8h2v2h2v2z',
+    doc: 'M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z',
+    download: 'M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z',
   };
   const icon = (d, s = 20) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" aria-hidden="true"><path d="${d}"/></svg>`;
   const SUGGEST = ["What's due this week?", 'How are my grades looking?', 'Summarize the latest announcements', "What's on my next exam?"];
@@ -1156,9 +1434,9 @@
     if (spot) on(root.querySelector('.gcx-ask-x'), 'click', () => opts.onClose && opts.onClose());
 
     // ----- rendering
-    function msgHtml(m) {
+    function msgHtml(m, i) {
       if (m.role === 'user') return `<div class="gcx-ask-msg user"><div class="gcx-ask-bubble">${esc(m.text)}</div></div>`;
-      return `<div class="gcx-ask-msg bot${m.error ? ' err' : ''}">${m.error ? esc(m.text) : md(m.text)}</div>`;
+      return `<div class="gcx-ask-msg bot${m.error ? ' err' : ''}">${m.error ? esc(m.text) : md(m.text)}${m.error ? '' : madeHtml(m, i)}</div>`;
     }
     function renderLog() {
       if (keyMode) return;
@@ -1171,6 +1449,13 @@
       log.innerHTML = hist.msgs.map(msgHtml).join('');
     }
     on(log, 'click', (e) => {
+      const dl = e.target.closest('.gcx-ask-dl');
+      if (dl) {
+        const [i, j] = dl.dataset.dl.split(':').map(Number);
+        const f = hist.msgs[i] && hist.msgs[i].files && hist.msgs[i].files[j];
+        if (f) downloadMade(f, dl, hist.msgs[i]);
+        return;
+      }
       const b = e.target.closest('.gcx-ask-suggest button');
       if (b) ask(b.textContent);
     });
@@ -1325,6 +1610,7 @@
       navAllowed = wantsNav;
       let answeredBy = '';
       navRequest = null;
+      madeFiles = [];
       // Both chats share one history; if either starts a new chat meanwhile, this answer is stale.
       const myHist = hist;
       const cancelled = new Promise((r) => (me.onCancel = r));
@@ -1477,11 +1763,14 @@
         // Ran out of lookups mid-answer. The thread on OpenAI's side is incomplete, so the next
         // question replays the visible history instead of continuing it.
         const note = `_Stopped after ${MAX_ROUNDS} lookups. Try a narrower question._`;
-        hist.msgs.push({ role: 'assistant', text: text ? `${text.trim()}\n\n${note}` : note });
+        hist.msgs.push({ role: 'assistant', text: text ? `${text.trim()}\n\n${note}` : note, files: madeFiles.length ? madeFiles : undefined });
+        madeFiles = [];
         hist.prev = null;
         announce(`Stopped after ${MAX_ROUNDS} lookups. Try a narrower question.`);
       } else {
-        hist.msgs.push({ role: 'assistant', text: text || '(no answer)', model: answeredBy || undefined });
+        const files = madeFiles.length ? madeFiles : undefined;
+        madeFiles = [];
+        hist.msgs.push({ role: 'assistant', text: text || (files ? 'Here you go.' : '(no answer)'), model: answeredBy || undefined, files });
         if (finalId) hist.prev = finalId;
         announce(previewText(text || 'No answer.').slice(0, 600));
       }

@@ -11,7 +11,7 @@
 
   // Login pages and borderless LTI tools have no global nav; leave them alone.
   if (!document.getElementById('header') || !document.getElementById('wrapper')) {
-    html.classList.remove('gcx', 'gcx-pinned', 'gcx-course', 'gcx-dash', 'gcx-takeover', 'gcx-dash-wait', 'gcx-topic');
+    html.classList.remove('gcx', 'gcx-pinned', 'gcx-course', 'gcx-dash', 'gcx-takeover', 'gcx-dash-wait', 'gcx-topic', 'gcx-grades');
     document.querySelectorAll('#gcx-theme-early, [data-early]').forEach((n) => n.remove());
     return;
   }
@@ -81,6 +81,12 @@
     bolt: 'M11 21h-1l1-7H7.5c-.88 0-.33-.75-.31-.78C8.48 10.94 10.42 7.54 13.01 3h1l-1 7h3.51c.4 0 .62.19.4.66C12.97 17.55 11 21 11 21z',
     leaf: 'M17 8C8 10 5.9 16.17 3.82 21.34l1.89.66.95-2.3c.48.17.98.3 1.34.3C19 20 22 3 22 3c-1 2-8 2.25-13 3.25S2 11.5 2 13.5s1.75 3.75 1.75 3.75C7 8 17 8 17 8z',
     school: 'M5 13.18v4L12 21l7-3.82v-4L12 17l-7-3.82zM12 3L1 9l11 6 9-4.91V17h2V9L12 3z',
+    sun: 'M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1zM5.99 4.58a.996.996 0 0 0-1.41 0 .996.996 0 0 0 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41L5.99 4.58zm12.37 12.37a.996.996 0 0 0-1.41 0 .996.996 0 0 0 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0a.996.996 0 0 0 0-1.41l-1.06-1.06zm1.06-10.96a.996.996 0 0 0 0-1.41.996.996 0 0 0-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06zM7.05 18.36a.996.996 0 0 0 0-1.41.996.996 0 0 0-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06z',
+    moon: 'M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z',
+    desktop: 'M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z',
+    contrast: 'M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-17.93c3.94.49 7 3.85 7 7.93s-3.05 7.44-7 7.93V4.07z',
+    zip: 'M20 6h-8l-2-2H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-2 6h-2v2h2v2h-2v2h-2v-2h2v-2h-2v-2h2v-2h-2V8h2v2h2v2z',
+    download: 'M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z',
   };
   const svg = (name, size = 24) =>
     `<svg class="gcx-svg" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
@@ -491,7 +497,7 @@
     const past = !!(i.due && new Date(i.due) < new Date());
     // Canvas zeroing missing work (a school's missing-work policy) makes it graded and still missing.
     const done = !!(markedDone || i.excused || (!i.canvasMissing && (i.submitted || i.graded || (i.noSub && past))));
-    return { ...i, done, missing: !done && (past || !!i.canvasMissing), flagged: !done && !!i.canvasMissing };
+    return { ...i, done, marked: !!markedDone, missing: !done && (past || !!i.canvasMissing), flagged: !done && !!i.canvasMissing };
   }
   function normPlanner(it) {
     const due = it.plannable_date ? new Date(it.plannable_date) : null;
@@ -1324,7 +1330,8 @@
         <span class="gcx-tabs-ink"></span>
       </nav>
       <div class="gcx-cbar-actions">
-        <button class="gcx-cbar-set" type="button" title="Classroom settings" aria-label="Classroom settings">${svg('palette', 20)}</button>
+        <button class="gcx-cbar-set gcx-mode-btn" type="button" aria-haspopup="menu" aria-expanded="false" data-icon="${modeOf()[2]}" title="Page mode: ${modeOf()[1]}" aria-label="Page mode: ${modeOf()[1]}">${svg(modeOf()[2], 20)}</button>
+        <button class="gcx-cbar-set gcx-set-btn" type="button" title="Classroom settings" aria-label="Classroom settings">${svg('palette', 20)}</button>
         <button class="gcx-more-btn" type="button" aria-expanded="false" aria-haspopup="true" title="Search everything else in this course (/)">
           ${svg('search', 20)}<span>More</span><kbd>/</kbd>
         </button>
@@ -1397,7 +1404,8 @@
 
     const panel = bar.querySelector('.gcx-more');
     // Just the Classroom settings, in a small panel by the button (not BetterCampus's whole panel).
-    bar.querySelector('.gcx-cbar-set').addEventListener('click', (e) => openFallbackSettings(e.currentTarget));
+    bar.querySelector('.gcx-set-btn').addEventListener('click', (e) => openFallbackSettings(e.currentTarget));
+    bar.querySelector('.gcx-mode-btn').addEventListener('click', (e) => openModeMenu(e.currentTarget));
     const btn = bar.querySelector('.gcx-more-btn');
     const input = panel.querySelector('input');
     const list = panel.querySelector('.gcx-more-list');
@@ -1569,7 +1577,31 @@
       read_state: a.read_state,
       replies: a.discussion_subentry_count || 0,
       author: { name: (a.author || {}).display_name, avatar: (a.author || {}).avatar_image_url },
+      // Files attached to the post (a slide deck, a handout): Canvas lists them apart from the message.
+      files: (a.attachments || []).filter((f) => f && f.id && !f.hidden_for_user).map((f) => ({ id: String(f.id), name: f.display_name || f.filename || 'File' })),
     }));
+  // An announcement's files: the ones attached to it, then the ones its message links to or
+  // embeds (an embedded preview is a frame, which the cleaned message drops), each once.
+  const annFiles = (a, courseId) => {
+    const out = (a.files || []).map((f) => ({ ...f, course: String(courseId) }));
+    const seen = new Set(out.map((f) => f.id));
+    const doc = new DOMParser().parseFromString(a.message || '', 'text/html');
+    for (const n of doc.querySelectorAll('a[href], iframe[src]')) {
+      let u;
+      try {
+        u = new URL(n.getAttribute('href') || n.getAttribute('src') || '', location.href);
+      } catch {
+        continue;
+      }
+      // Only this Canvas's own file links (not another site's /files/ path, not a group's files).
+      const m = u.origin === location.origin && u.pathname.match(/^\/(?:courses\/(\d+)\/)?files\/(\d+)/);
+      if (!m || seen.has(m[2])) continue;
+      seen.add(m[2]);
+      const name = (n.getAttribute('title') || (n.tagName === 'A' ? n.textContent : '') || 'File').replace(/\s+/g, ' ').trim() || 'File';
+      out.push({ id: m[2], course: m[1] || String(courseId), name });
+    }
+    return out;
+  };
   // Classroom-style "posted a new assignment / new material" items from the last three weeks.
   // Assignments count from when they opened (unlock date) if that's later than when they were made.
   const POST_DAYS = 21;
@@ -1703,7 +1735,7 @@
       // Fresh data often differs only invisibly (signed image links in the message); redrawing
       // then reloads avatars and re-measures "Show more", which made the links jump. Skip it.
       const sig = JSON.stringify([
-        anns.map((a) => [a.title, a.posted_at, a.read_state, a.replies, htmlText(a.message || '').slice(0, 2000)]),
+        anns.map((a) => [a.title, a.posted_at, a.read_state, a.replies, htmlText(a.message || '').slice(0, 2000), (a.files || []).map((f) => f.id)]),
         postsNow.map((x) => [x.kind, x.t, x.title, x.due, (x.files || []).map((f) => f.id)]),
       ]);
       if (stream.dataset.sig === sig) return;
@@ -1729,6 +1761,14 @@
             </div>
             <a class="gcx-ann-title" href="${esc(a.html_url)}">${esc(a.title)}</a>
             <div class="gcx-ann-body">${cleanHtml(a.message)}</div>
+            ${(() => {
+              const files = annFiles(a, id);
+              return files.length
+                ? `<div class="gcx-post-files gcx-ann-files">${files
+                    .map((f) => `<a class="gcx-post-file" href="/courses/${esc(f.course)}/files/${esc(f.id)}" data-gcx-file="${esc(f.id)}" data-gcx-course="${esc(f.course)}">${fileTile(f.name, 20)}<span>${esc(f.name)}</span></a>`)
+                    .join('')}</div>`
+                : '';
+            })()}
             <div class="gcx-ann-foot">
               <button type="button" class="gcx-ann-toggle" hidden>Show more</button>
               <a href="${esc(a.html_url)}">${a.replies ? `${a.replies} ${a.replies === 1 ? 'reply' : 'replies'}` : 'Open'}</a>
@@ -2925,7 +2965,7 @@
               return `<a class="gcx-row${i.done && tab !== 'missing' ? ' done' : ''}" href="${esc(i.url)}" style="--c:${esc(colorOf.get(i.courseId) || '#5f6368')};--i:${Math.min(n++, 12)}">
                 <span class="gcx-row-ic">${svg(TYPE_ICON[i.type] || 'assignment', 20)}</span>
                 <span class="gcx-row-main"><span class="gcx-row-title">${esc(i.title)}</span><span class="gcx-row-sub">${esc(nameOf.get(i.courseId) || i.courseName || 'Personal to-do')}</span></span>
-                <span class="gcx-row-meta ${m.cls}">${esc(m.text)}</span></a>`;
+                <span class="gcx-row-meta ${m.cls}">${esc(m.text)}</span>${doneBtn(i)}</a>`;
             })
             .join('')}</div></div></section>`;
             })
@@ -2936,6 +2976,84 @@
         body.classList.add(anim === 'fade' ? 'gcx-in' : `gcx-slide-${anim}`, 'gcx-stagger');
       }
     };
+    // His own check-off (Canvas's planner "done", same as the dashboard's circles): work that's
+    // handed in, graded or excused is done by itself and has no button.
+    const byWork = (i) => i.submitted || i.graded || i.excused;
+    const doneBtn = (i) => {
+      if (i.marked && !byWork(i))
+        return `<button type="button" class="gcx-todo-done on" data-key="${esc(i.key)}" data-to="0" title="Mark as not done" aria-label="Mark as not done: ${esc(i.title)}">${svg('check', 14)}</button>`;
+      if (i.done) return '';
+      return `<button type="button" class="gcx-todo-done" data-key="${esc(i.key)}" data-to="1" title="Mark as done" aria-label="Mark as done: ${esc(i.title)}">${svg('check', 14)}</button>`;
+    };
+    const markRow = async (btn) => {
+      const key = btn.dataset.key;
+      const to = btn.dataset.to === '1';
+      const it = items && items.find((i) => i.key === key);
+      const row = btn.closest('.gcx-row');
+      if (!it || !row || pendingDone.has(key)) return;
+      pendingDone.add(key);
+      row.classList.add('gcx-going');
+      const put = async (done) => {
+        const o = await setDone(key, it.ovr, done, !!it.dis);
+        const ovr = (o && o.id) || it.ovr || null;
+        it.ovr = ovr;
+        setDoneMark(key, done, ovr);
+        staleNews();
+        items = applyMarks(items.map((i) => (i.key === key ? { ...i, ovr } : i)));
+      };
+      try {
+        await put(to);
+      } catch (err) {
+        pendingDone.delete(key);
+        row.classList.remove('gcx-going');
+        toast(`Couldn't ${to ? 'mark it done' : 'undo that'}: ${err.message}`);
+        return;
+      }
+      // Leaves this tab (unless Canvas still calls it missing): fold it away, then redraw.
+      const after = items.find((i) => i.key === key);
+      const stays = after && inTab[tab](after);
+      if (!stays) {
+        row.style.height = row.offsetHeight + 'px';
+        void row.offsetHeight;
+        row.classList.add('gcx-gone');
+      }
+      setTimeout(() => {
+        pendingDone.delete(key);
+        draw('');
+      }, stays ? 0 : 220);
+      toast(to ? `Marked ${it.title} as done` : `${it.title} is back on your list`, 'Undo', async () => {
+        try {
+          await put(!to);
+        } catch (err) {
+          toast(`Couldn't undo: ${err.message}`);
+          return;
+        }
+        draw('');
+      });
+    };
+    view.querySelector('.gcx-todo-body').addEventListener(
+      'click',
+      (e) => {
+        const b = e.target.closest('.gcx-todo-done');
+        if (!b) return;
+        e.preventDefault();
+        e.stopPropagation();
+        markRow(b);
+      },
+      true,
+    );
+    // A middle click on the circle isn't a click on the row's link either.
+    for (const t of ['auxclick', 'mousedown'])
+      view.querySelector('.gcx-todo-body').addEventListener(
+        t,
+        (e) => {
+          if (e.button === 1 && e.target.closest('.gcx-todo-done')) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+        },
+        true,
+      );
     view.querySelector('.gcx-todo-body').addEventListener('click', (e) => {
       const h = e.target.closest('.gcx-grp-h');
       if (!h) return;
@@ -3228,7 +3346,7 @@
       .map((it, i) =>
         it.sep
           ? '<div class="gcx-mini-sep"></div>'
-          : `<div class="gcx-mini-row"><button type="button" role="menuitem" class="gcx-mini-item${it.danger ? ' danger' : ''}" data-i="${i}">${svg(it.icon, 18)}<span>${esc(it.label)}</span></button>${
+          : `<div class="gcx-mini-row"><button type="button" role="${it.on != null ? 'menuitemradio' : 'menuitem'}"${it.on != null ? ` aria-checked="${!!it.on}"` : ''} class="gcx-mini-item${it.danger ? ' danger' : ''}${it.on ? ' on' : ''}" data-i="${i}">${svg(it.icon, 18)}<span>${esc(it.label)}</span>${it.on ? svg('check', 16) : ''}</button>${
               it.remove ? `<button type="button" class="gcx-mini-x" data-x="${i}" title="Remove" aria-label="Remove ${esc(it.label)}">${svg('close', 16)}</button>` : ''
             }</div>`,
       )
@@ -3269,7 +3387,7 @@
         items[Number(b.dataset.i)].run();
       }
     });
-    pop.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
+    (pop.querySelector('.gcx-mini-item.on') || pop.querySelector('.gcx-mini-item'))?.focus({ preventScroll: true });
   }
   // The class's color in Canvas itself (the same one Canvas's dashboard color picker changes).
   let closeClassColor = null;
@@ -3709,12 +3827,105 @@
   };
   const PALETTE_VARS = ['--bcbackground-0', '--bcbackground-1', '--bcbackground-2', '--bccards', '--bctext-0', '--bctext-1', '--bctext-2', '--bcborders', '--bclinks'];
   function paletteCss(k) {
+    // System: Day or Night, whichever the computer is set to (the CSS switches by itself).
+    if (k === 'system') return `@media (prefers-color-scheme: light) { ${paletteCss('day')} } @media (prefers-color-scheme: dark) { ${paletteCss('night')} }`;
     const p = PALETTES[k];
     if (!p) return '';
     const d = PALETTE_VARS.map((v, i) => `${v}: ${p.vars[i]} !important`);
-    d.push(`--bcbackground-0-ungradient: ${p.vars[0]} !important`, '--bcbackground-image: initial !important', '--bcbackground-image-layer: initial !important', `color-scheme: ${p.dark ? 'dark' : 'light'}`);
+    d.push(
+      `--bcbackground-0-ungradient: ${p.vars[0]} !important`,
+      `--bctextlinks: ${p.vars[8]} !important`,
+      '--bcbackground-image: initial !important',
+      '--bcbackground-image-layer: initial !important',
+      `color-scheme: ${p.dark ? 'dark' : 'light'}`,
+    );
     return `:root.gcx, :root.gcx body { ${d.join('; ')} } html.gcx :is(body, #application.ic-app) { background-color: ${p.vars[0]}; color: ${p.vars[4]}; }`;
   }
+  // Light and dark for the rest of Canvas too. BetterCampus's dark mode is its #darkcss style
+  // (built on the same variables the page colors set). Day switches that style off, Night uses a
+  // copy saved the last time BetterCampus's dark mode was on (when it's off now), and System
+  // does whichever the computer is set to.
+  const DARK_COPY = 'darkcopy';
+  const SYS_DARK = '(prefers-color-scheme: dark)';
+  const darkMedia = (k = prefs().palette || '') => (k === 'day' ? 'not all' : k === 'system' ? SYS_DARK : '');
+  function saveDarkCopy() {
+    const t = document.getElementById('darkcss')?.textContent || '';
+    if (t.length < 2000 || /<\/?style/i.test(t)) return;
+    if (store.get(DARK_COPY, '') !== t) store.set(DARK_COPY, t);
+  }
+  function applyDarkCss() {
+    const k = prefs().palette || '';
+    const theirs = document.getElementById('darkcss');
+    if (theirs) {
+      const m = darkMedia(k);
+      if ((theirs.getAttribute('media') || '') !== m) m ? theirs.setAttribute('media', m) : theirs.removeAttribute('media');
+    }
+    const copy = (k === 'night' || k === 'system') && bcDarkOff() ? store.get(DARK_COPY, '') : '';
+    let mine = document.getElementById('gcx-darkcss');
+    if (copy) {
+      if (!mine) {
+        mine = document.createElement('style');
+        mine.id = 'gcx-darkcss';
+        html.append(mine);
+      }
+      const m = k === 'system' ? SYS_DARK : '';
+      if ((mine.getAttribute('media') || '') !== m) m ? mine.setAttribute('media', m) : mine.removeAttribute('media');
+      if (mine.textContent !== copy) mine.textContent = copy;
+    } else mine?.remove();
+    // For early.js: the next page puts the copy in before its first paint.
+    store.set('darkuse', copy ? k : null);
+    store.set('darkmedia', darkMedia(k) || null);
+  }
+  const darkCopied = () => !!store.get(DARK_COPY, '');
+  // The page's mode right now (for the button's icon): what was picked, or for System and
+  // BetterCanvas, what's showing.
+  const MODES = [
+    ['day', 'Light', 'sun'],
+    ['night', 'Dark', 'moon'],
+    ['system', 'System', 'desktop'],
+    ['', 'BetterCanvas', 'contrast'],
+  ];
+  const modeOf = () => MODES.find((m) => m[0] === (prefs().palette || '')) || MODES[3];
+  function drawModeBtn() {
+    const [, label, icon] = modeOf();
+    document.querySelectorAll('.gcx-mode-btn').forEach((b) => {
+      if (b.dataset.icon !== icon) {
+        b.innerHTML = svg(icon, 20);
+        b.dataset.icon = icon;
+      }
+      b.title = `Page mode: ${label}`;
+      b.setAttribute('aria-label', `Page mode: ${label}`);
+    });
+  }
+  function setMode(k) {
+    const go = () => savePrefs({ palette: k });
+    // A crossfade, like BetterCampus's own switch.
+    if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      try {
+        document.startViewTransition(go);
+      } catch {
+        go();
+      }
+    } else go();
+    if ((k === 'night' || (k === 'system' && matchMedia(SYS_DARK).matches)) && bcDarkOff() && !darkCopied())
+      toast('Turn on dark mode in BetterCanvas once, so the rest of Canvas can go dark here too.');
+  }
+  function openModeMenu(btn) {
+    const cur = prefs().palette || '';
+    miniMenu(
+      btn,
+      MODES.map(([k, label, icon]) => ({ label, icon, on: k === cur, run: () => k !== cur && setMode(k) })),
+      'Page mode',
+    );
+  }
+  matchMedia(SYS_DARK).addEventListener('change', () => {
+    if (prefs().palette !== 'system') return;
+    checkFlatSurface();
+    refreshInlineColors();
+    saveThemeVars();
+    applySchoolPref();
+    applyLook();
+  });
   function applyPalette(changed = false) {
     const css = paletteCss(prefs().palette);
     let st = document.getElementById('gcx-palette');
@@ -3727,6 +3938,8 @@
       if (st.textContent !== css) st.textContent = css;
     } else st?.remove();
     store.set('palette', css || null);
+    applyDarkCss();
+    drawModeBtn();
     if (changed) {
       checkFlatSurface();
       refreshInlineColors();
@@ -4141,7 +4354,7 @@
       ${card('look')}
         <div class="gcx-set-sub">
           <div class="gcx-set-lbl">Page colors</div>
-          <div class="gcx-set-tone" role="radiogroup" aria-label="Page colors">${[['', 'My BetterCanvas'], ['day', 'Day'], ['night', 'Night']]
+          <div class="gcx-set-tone" role="radiogroup" aria-label="Page colors">${[['', 'My BetterCanvas'], ['day', 'Day'], ['night', 'Night'], ['system', 'System']]
             .map(([k, label]) => `<button type="button" role="radio" data-palette="${k}" aria-checked="${(p.palette || '') === k}">${label}</button>`)
             .join('')}</div>
         </div>
@@ -4360,7 +4573,9 @@
       if (pal) {
         save({ palette: pal.dataset.palette });
         box.querySelectorAll('[data-palette]').forEach((b) => b.setAttribute('aria-checked', String(b === pal)));
-        if (pal.dataset.palette === 'night' && bcDarkOff()) toast('For the rest of Canvas to go dark too, turn on dark mode in BetterCanvas.');
+        const k = pal.dataset.palette;
+        if ((k === 'night' || (k === 'system' && matchMedia(SYS_DARK).matches)) && bcDarkOff() && !darkCopied())
+          toast('Turn on dark mode in BetterCanvas once, so the rest of Canvas can go dark here too.');
       } else if (uf) {
         save({ uiFont: uf.dataset.uifont });
         box.querySelectorAll('[data-uifont]').forEach((b) => b.setAttribute('aria-checked', String(b === uf)));
@@ -6310,6 +6525,9 @@
     }, 5000),
   );
   const snapTheme = () => {
+    // BetterCampus's dark style, saved while it's on, and kept to the page mode he picked.
+    saveDarkCopy();
+    applyDarkCss();
     checkFlatSurface();
     saveThemeVars();
     themeSnap.clear();
@@ -6360,8 +6578,9 @@
         .startViewTransition(() => {
           for (const [n, text] of next) {
             n.textContent = text;
-            n.media = '';
+            n.media = n.id === 'darkcss' ? darkMedia() : '';
           }
+          applyDarkCss();
           checkFlatSurface();
         })
         .finished.finally(done);
@@ -6372,6 +6591,38 @@
   });
   snapTheme();
   themeObserver.observe(document.head, { childList: true, subtree: true, characterData: true });
+
+  // Announcements: the search / filter / sort bar goes (there are few replies; it's clutter). Only
+  // the bar itself and wrappers around nothing else: hiding every box that held the bar also hid
+  // the reply list, so on a post with no replies yet a reply he sent never showed up.
+  if (html.classList.contains('gcx-topic')) {
+    const ROOT = '#module_sequence_footer_container';
+    const holdsPosts = (n) => n.querySelector('[data-testid="discussion-topic-container"], [data-testid*="entry"], [data-testid*="thread"], iframe, textarea, [contenteditable="true"], [role="textbox"]');
+    const hideAnnBar = () => {
+      if (!document.body || !document.body.classList.contains('announcements')) return;
+      const t = document.querySelector(`${ROOT} [data-testid="toggle-filter-menu"]`);
+      if (!t || t.closest('.gcx-annbar-off')) return;
+      const search = document.querySelector(`${ROOT} [data-testid="search-filter"]`);
+      let bar = t;
+      for (let p = bar.parentElement; p && !p.matches(ROOT) && !holdsPosts(p); p = p.parentElement) {
+        // Up to the box holding the whole bar (search box too), then only through wrappers of it alone.
+        if ((!search || bar.contains(search)) && p.children.length > 1) break;
+        bar = p;
+      }
+      if (search && !bar.contains(search)) return; // laid out some other way: leave it be
+      bar.classList.add('gcx-annbar-off');
+    };
+    let annBarQueued = false;
+    new MutationObserver(() => {
+      if (annBarQueued) return;
+      annBarQueued = true;
+      requestAnimationFrame(() => {
+        annBarQueued = false;
+        hideAnnBar();
+      });
+    }).observe(document.documentElement, { childList: true, subtree: true });
+    hideAnnBar();
+  }
 
   // Little press ripple on rows, chips and buttons we own.
   document.addEventListener('pointerdown', (e) => {

@@ -267,3 +267,12 @@ html.gcx.gcx-ask-rsz-nwse, html.gcx.gcx-ask-rsz-nwse * { cursor: nwse-resize !im
   html.gcx .gcx-ask .gcx-ask-rsz, html.gcx .gcx-ask .gcx-ask-rsz svg, html.gcx .gcx-spot { transition: none !important; }
 }
 html.gcx.gcx-still .gcx-ask .gcx-ask-rsz, html.gcx.gcx-still .gcx-spot { transition: none !important; }
+
+/* Files Ask made: download buttons under the reply */
+.gcx-ask-files { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.gcx-ask-dl { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 1px solid var(--gcx-border, #dadce0); border-radius: 10px; background: var(--gcx-card, #fff); color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; transition: background-color .15s ease, border-color .15s ease; }
+.gcx-ask-dl:hover, .gcx-ask-dl:focus-visible { background: var(--gcx-bg2, #f1f3f4); border-color: var(--gcx-link, #1a73e8); outline: none; }
+.gcx-ask-dl svg { flex: none; fill: currentColor; color: var(--gcx-link, #1a73e8); }
+.gcx-ask-dl span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.gcx-ask-dl small { flex: none; color: var(--gcx-muted, #5f6368); font-size: 12px; }
+.gcx-ask-dl[data-busy] { cursor: progress; opacity: .8; }

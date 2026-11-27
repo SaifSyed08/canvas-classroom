@@ -230,6 +230,31 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 chrome.runtime.onMessage.addListener((msg) => {
   if (msg && msg.type === 'openOptions') chrome.runtime.openOptionsPage();
 });
+// A Canvas file's bytes for a zip Ask made (the page can't read Canvas's file storage across
+// origins). Only Canvas and its storage, and only so big: it comes back as base64 in a message.
+const ZIP_FILE_MAX = 40e6;
+async function fileBytes(url, size) {
+  let host = '';
+  try {
+    const u = new URL(url);
+    host = u.protocol === 'https:' ? u.hostname : '';
+  } catch {}
+  if (!/(^|\.)(instructure\.com|inscloudgate\.net|amazonaws\.com)$/.test(host)) throw new Error('not a Canvas file');
+  if (size > ZIP_FILE_MAX) throw new Error('too big');
+  const r = await fetch(url, { credentials: /(^|\.)amazonaws\.com$/.test(host) ? 'omit' : 'include' });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const buf = new Uint8Array(await r.arrayBuffer());
+  if (buf.length > ZIP_FILE_MAX) throw new Error('too big');
+  return b64(buf);
+}
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (!msg || msg.type !== 'gcxFileBytes' || !sender.tab) return;
+  fileBytes(String(msg.url || ''), Number(msg.size) || 0).then(
+    (data) => reply({ b64: data }),
+    (e) => reply({ error: e.message }),
+  );
+  return true;
+});
 // Only whether there is one: the key itself never goes to the page.
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (!msg || msg.type !== 'gcxHasKey' || !sender.tab) return;

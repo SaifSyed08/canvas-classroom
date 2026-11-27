@@ -81,6 +81,9 @@ html.gcx-asg #content { padding-top: 28px !important; }
   border: 1px solid var(--gcx-border); border-radius: 12px; background: var(--gcx-card); padding: 16px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
 }
+.gcx-asg-work { transition: box-shadow 0.15s ease, background-color 0.15s ease; }
+.gcx-asg-work.gcx-asg-drop { box-shadow: 0 0 0 2px var(--gcx-link), 0 4px 16px color-mix(in srgb, var(--gcx-link) 25%, transparent) !important; background: color-mix(in srgb, var(--gcx-link) 6%, var(--gcx-card)) !important; }
+.gcx-asg-drophint { margin-top: 6px; text-align: center; font-size: 12px; color: var(--gcx-muted); }
 .gcx-asg-work-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
 #gcx-asg .gcx-asg-work-h h2 { display: flex; align-items: center; gap: 8px; font-size: 18px !important; font-weight: 500 !important; }
 .gcx-asg-work-h h2 .gcx-svg { color: var(--gcx-muted); }
