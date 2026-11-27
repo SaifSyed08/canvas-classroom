@@ -1899,7 +1899,7 @@
               <div class="gcx-ann-who"><b>${esc(author.name || 'Instructor')}</b><span>${when ? esc(postedWhen(when)) : ''}</span></div>
               ${a.read_state === 'unread' ? '<span class="gcx-ann-new">New</span>' : ''}
             </div>
-            <a class="gcx-ann-title" href="${esc(a.html_url)}" data-gcx-tip="Open announcement" data-gcx-tip-icon="announce">${esc(a.title)}</a>
+            <a class="gcx-ann-title" href="${esc(a.html_url)}" data-gcx-tip="Open">${esc(a.title)}</a>
             <div class="gcx-ann-body">${cleanHtml(a.message)}</div>
             ${(() => {
               const files = annFiles(a, id);
@@ -2265,6 +2265,8 @@
   }
   // A card that follows the pointer (the link preview, the cursor card): centered just under it,
   // flipping above it near the bottom of the window. Shared, so they sit and move the same way.
+  // How long the pointer rests on something before its pointer card appears (both cards).
+  const HOVER_CARD_DELAY = 800;
   function placeByPointer(card, ev) {
     const w = card.offsetWidth;
     const h = card.offsetHeight;
@@ -2290,7 +2292,7 @@
     if (e.relatedTarget && a.contains(e.relatedTarget)) return;
     clearTimeout(linkTimer);
     // A deliberate pause first: the card is for when he's lingering, not passing over.
-    linkTimer = setTimeout(() => showLinkCard(a, lastPointer || e), 800);
+    linkTimer = setTimeout(() => showLinkCard(a, lastPointer || e), HOVER_CARD_DELAY);
   });
   document.addEventListener('pointerout', (e) => {
     const a = e.target.closest && e.target.closest('a[data-gcx-ext]');
@@ -6897,23 +6899,26 @@
     let on = null;
     let mod = false; // Ctrl / Cmd held: a link click opens a new tab
     let last = null; // the last pointer position
+    let wait = 0; // the rest before it shows, as for the link preview (HOVER_CARD_DELAY)
+    let waitFor = null;
     const hide = () => {
       on = null;
+      waitFor = null;
+      clearTimeout(wait);
       tip?.classList.remove('show');
     };
-    const info = (t) => {
-      if (t.dataset.gcxTip) return { title: t.dataset.gcxTip, icon: t.dataset.gcxTipIcon || 'open' };
-      const name = (t.getAttribute('aria-label') || t.textContent || '').replace(/\s+/g, ' ').trim();
-      return { title: name || 'Link', sub: t.target === '_blank' || mod ? 'Opens in a new tab' : 'Opens in this tab', icon: t.target === '_blank' || mod ? 'open' : 'link' };
+    // One short line, like the link preview's: "Open", "Open in new tab", or a shortcut's name.
+    const label = (t) => {
+      if (t.dataset.gcxTip) return t.dataset.gcxTip;
+      if (t.matches('a.gcx-card-link')) return (t.getAttribute('aria-label') || 'Open').trim();
+      return t.target === '_blank' || mod ? 'Open in new tab' : 'Open';
     };
     const draw = (t) => {
-      const i = info(t);
-      const key = `${i.title}|${i.sub || ''}`;
-      if (tip.dataset.key === key) return;
-      tip.dataset.key = key;
-      tip.innerHTML = `<div class="gcx-lc-row"><span class="gcx-lc-fav">${svg(i.icon, 16)}</span><span class="gcx-lc-tx"><b></b>${i.sub ? '<small></small>' : ''}</span></div>`;
-      tip.querySelector('b').textContent = i.title;
-      if (i.sub) tip.querySelector('small').textContent = i.sub;
+      const text = label(t);
+      if (tip.dataset.key === text) return;
+      tip.dataset.key = text;
+      tip.innerHTML = `<div class="gcx-lc-row"><span class="gcx-lc-tx"><b></b></span>${svg('open', 16)}</div>`;
+      tip.querySelector('b').textContent = text;
     };
     const ensure = () => {
       if (tip) return;
@@ -6940,10 +6945,18 @@
         if (!t) return on && hide();
         ensure();
         mod = e.ctrlKey || e.metaKey;
-        on = t;
-        draw(t);
-        tip.classList.add('show');
-        placeByPointer(tip, last);
+        if (on === t) return placeByPointer(tip, last); // showing: follow the pointer
+        if (waitFor === t) return; // resting on it: still waiting
+        hide();
+        waitFor = t;
+        wait = setTimeout(() => {
+          if (waitFor !== t || !t.matches(':hover')) return;
+          waitFor = null;
+          on = t;
+          draw(t);
+          tip.classList.add('show');
+          placeByPointer(tip, last);
+        }, HOVER_CARD_DELAY);
       },
       { passive: true },
     );

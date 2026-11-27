@@ -1295,7 +1295,7 @@ html.gcx-still .gcx-roll > * { transition: none !important; }
 /* ---------- announcement titles: no link-blue on hover (the cursor tag says what it does) */
 .gcx-ann-title:hover, .gcx-ann-title:focus-visible { color: var(--gcx-text) !important; text-decoration: none !important; }
 .gcx-ann-title:hover { opacity: .85; }
-.gcx-cursor-tip.gcx-linkcard { width: auto; min-width: 140px; max-width: 260px; }
+.gcx-cursor-tip.gcx-linkcard { width: auto; max-width: 220px; }
 
 /* Classwork section headers: a see-through tint of the class color on hover */
 .gcx-topic-h { border-radius: 8px 8px 0 0; transition: background-color .15s ease; }
