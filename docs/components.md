@@ -31,7 +31,7 @@ text reads badly on dark); class colors go on icons, rings and accents.
 | Popover | `.gcx-pop-panel` | menus, settings, color picker, person cards | has the in / out animation; add `.gcx-out` to close |
 | Action menu | `miniMenu(btn, items, heading)` → `.gcx-mini` | card ⋮, page mode, hidden classes | items `{label, icon, run, on?, remove?, danger?, sep?}`; `on` makes it a radio item with a check |
 | Pointer card | `.gcx-linkcard` + `placeByPointer(card, ev)` | Classwork link preview, the cursor card | the only thing that follows the mouse; centered just under it |
-| Cursor card | `data-gcx-tip="Open"` | announcement titles; pins and card shortcuts get it automatically | a `.gcx-linkcard` with one short line and the trailing open icon ("Open", "Open in new tab" with Ctrl/Cmd, or a shortcut's name); same 800 ms rest (`HOVER_CARD_DELAY`) and placement as the link preview. Keep it to one or two words |
+| Cursor card | `data-gcx-tip="Open"` | announcement titles; pins and card shortcuts get it automatically | a `.gcx-linkcard` with one short line and the trailing open icon ("Open", "Open in new tab" with Ctrl/Cmd, or a shortcut's name); same 800 ms rest (`HOVER_CARD_DELAY`, also on `gcx` for people.js's person cards) and placement as the link preview. Keep it to one or two words |
 | Toast | `toast(msg, actionLabel, action, ms)` | everything that changes something | offer Undo for anything that writes to Canvas |
 | File viewer | `gcx.openFile(id, opts)`, `gcx.openLocalFile(file)` | any `[data-gcx-file]` link opens in it | PDFs / text / HTML in `viewer/viewer.html`; HTML pages in the sandboxed `viewer/htmlbox.html` |
 

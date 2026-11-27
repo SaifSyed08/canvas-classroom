@@ -430,7 +430,7 @@
     hoverTimer = setTimeout(() => {
       if (!row.isConnected || !row.matches(':hover') || (panel && !panel.hover)) return; // a card he clicked open stays put
       openPanel(uid, row, lastPt, true);
-    }, 350);
+    }, gcx.HOVER_CARD_DELAY || 800); // the same rest as every other hover card
   });
   const maybeLeave = () => {
     clearTimeout(hoverTimer);
