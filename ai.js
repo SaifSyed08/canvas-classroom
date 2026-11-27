@@ -775,15 +775,49 @@
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
   };
-  // One Canvas file's bytes (a fresh signed link each time: they expire).
-  async function canvasFileBytes(id) {
+  // One Canvas file's bytes (a fresh signed link each time: they expire). The service worker
+  // downloads it; job.req lets Cancel stop that download partway.
+  async function canvasFileBytes(id, job) {
     const m = await api(`/files/${id}`);
+    if (job.cancelled) throw new Error('cancelled');
     if (!m || m.locked_for_user || !m.url) throw new Error('locked');
-    const r = await chrome.runtime.sendMessage({ type: 'gcxFileBytes', url: m.url, size: m.size || 0 });
+    job.req = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const r = await chrome.runtime.sendMessage({ type: 'gcxFileBytes', url: m.url, size: m.size || 0, req: job.req });
+    job.req = null;
+    if (job.cancelled) throw new Error('cancelled');
     if (!r || r.error) throw new Error((r && r.error) || 'download failed');
     return fromB64(r.b64);
   }
-  async function downloadMade(f, btn, msg = {}) {
+  // Zips being downloaded, by file (both chats share the history, so both show its progress and
+  // either one's button cancels it).
+  const zipJobs = new Map();
+  const jobLabel = (f) => {
+    const j = zipJobs.get(f);
+    return j ? (j.cancelled ? 'Cancelling…' : j.text) : '';
+  };
+  // Each made file gets an id, so a download from an old chat never repaints a new chat's button
+  // that happens to sit in the same place.
+  const uidOf = (f) => f.uid || (f.uid = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`);
+  const recentlyDone = new WeakMap(); // file -> when its zip was saved
+  function paintJob(f) {
+    document.querySelectorAll(`.gcx-ask-dl[data-uid="${uidOf(f)}"]`).forEach((b) => paintDl(b, f));
+  }
+  function paintDl(b, f) {
+    const j = zipJobs.get(f);
+    b.classList.toggle('busy', !!j);
+    b.title = j ? `Cancel downloading ${f.name}` : `Download ${f.name}`;
+    b.setAttribute('aria-label', b.title);
+    b.querySelector('small').textContent = j ? jobLabel(f) : dlSub(f);
+    b.lastElementChild.outerHTML = icon(j ? ICON.close : ICON.download, 18);
+  }
+  function cancelJob(f) {
+    const j = zipJobs.get(f);
+    if (!j || j.cancelled) return;
+    j.cancelled = true;
+    if (j.req) chrome.runtime.sendMessage({ type: 'gcxFileBytesCancel', req: j.req }).catch(() => {});
+    paintJob(f);
+  }
+  async function downloadMade(f, btn, msg = {}, key = '') {
     if (f.gone) {
       gcx.toast(`${f.name} was too big to keep after the page changed. Ask for it again.`);
       return;
@@ -793,10 +827,17 @@
       saveBlob(new Blob([f.content], { type: `${TEXT_MIME[ext] || 'text/plain'};charset=utf-8` }), f.name);
       return;
     }
-    if (btn.dataset.busy) return;
-    btn.dataset.busy = '1';
-    const label = btn.querySelector('small');
-    const was = label.textContent;
+    // A second click while it's downloading cancels it. Clicks made while it was zipping (the page
+    // is busy then, so they land just after) don't start it over.
+    if (zipJobs.has(f)) return cancelJob(f);
+    if (Date.now() - (recentlyDone.get(f) || 0) < 1500) return;
+    const job = { key, text: 'Starting…', cancelled: false, req: null };
+    zipJobs.set(f, job);
+    const step = (t) => {
+      job.text = t;
+      paintJob(f);
+    };
+    paintJob(f);
     const entries = [];
     const used = new Set();
     // Two files with one name in one folder: the second becomes "name (2).ext".
@@ -810,9 +851,10 @@
     try {
       let i = 0;
       for (const it of f.items) {
-        label.textContent = `${++i} of ${f.items.length}…`;
+        if (job.cancelled) break;
+        step(`${++i} of ${f.items.length}…`);
         try {
-          const data = await canvasFileBytes(it.id);
+          const data = await canvasFileBytes(it.id, job);
           // Names are the instructor's: no path parts, no characters Windows refuses, no trailing dots.
           let base = it.name.replace(/[\\/]/g, '_').replace(BAD_CHARS, '').replace(/[. ]+$/, '').trim().slice(0, 150);
           if (!base || /^\.+$/.test(base)) base = 'file';
@@ -820,6 +862,10 @@
         } catch {
           failed.push(it.name);
         }
+      }
+      if (job.cancelled) {
+        gcx.toast(`Stopped downloading ${f.name}`);
+        return;
       }
       const enc = new TextEncoder();
       // The text files made with it (kept on the same message).
@@ -830,25 +876,28 @@
         else failed.push(t.name);
       }
       if (!entries.length) throw new Error('none of the files could be downloaded');
-      label.textContent = 'Zipping…';
+      step('Zipping…');
       saveBlob(zipBlob(entries), f.name);
+      recentlyDone.set(f, Date.now());
       if (failed.length) gcx.toast(`Left out ${failed.length} that couldn't be downloaded: ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? '…' : ''}`);
     } catch (e) {
       gcx.toast(`Couldn't make the zip: ${e.message || e}`);
     } finally {
-      label.textContent = was;
-      delete btn.dataset.busy;
+      zipJobs.delete(f);
+      paintJob(f);
     }
   }
+  const dlSub = (f) => (f.kind === 'zip' ? `${f.items.length + (f.texts || []).length} files` : f.content.length > 2048 ? `${Math.round(f.content.length / 1024)} KB` : 'Text');
   const madeHtml = (m, i) =>
     m.files && m.files.length
       ? `<div class="gcx-ask-files">${m.files
-          .map(
-            (f, j) =>
-              `<button type="button" class="gcx-ask-dl" data-dl="${i}:${j}" title="Download ${esc(f.name)}">${icon(f.kind === 'zip' ? ICON.zip : ICON.doc, 20)}<span>${esc(f.name)}</span><small>${
-                f.kind === 'zip' ? `${f.items.length + (f.texts || []).length} files` : f.content.length > 2048 ? `${Math.round(f.content.length / 1024)} KB` : 'Text'
-              }</small>${icon(ICON.download, 18)}</button>`,
-          )
+          .map((f, j) => {
+            const busy = zipJobs.has(f);
+            const t = `${busy ? 'Cancel downloading' : 'Download'} ${esc(f.name)}`;
+            return `<button type="button" class="gcx-ask-dl${busy ? ' busy' : ''}" data-dl="${i}:${j}" data-uid="${esc(uidOf(f))}" title="${t}" aria-label="${t}">${icon(f.kind === 'zip' ? ICON.zip : ICON.doc, 20)}<span>${esc(f.name)}</span><small>${esc(
+              busy ? jobLabel(f) : dlSub(f),
+            )}</small>${icon(busy ? ICON.close : ICON.download, 18)}</button>`;
+          })
           .join('')}</div>`
       : '';
 
@@ -1453,7 +1502,7 @@
       if (dl) {
         const [i, j] = dl.dataset.dl.split(':').map(Number);
         const f = hist.msgs[i] && hist.msgs[i].files && hist.msgs[i].files[j];
-        if (f) downloadMade(f, dl, hist.msgs[i]);
+        if (f) downloadMade(f, dl, hist.msgs[i], dl.dataset.dl);
         return;
       }
       const b = e.target.closest('.gcx-ask-suggest button');
@@ -1464,6 +1513,8 @@
       if (run) run.discard = true;
       // The other chat may be the one answering; it shares this history, so stop it too.
       if (asking && asking !== root && asking.gcxCancel) asking.gcxCancel();
+      // Zips still downloading belong to the old chat: stop them (their buttons are gone).
+      for (const f of [...zipJobs.keys()]) cancelJob(f);
       hist = { msgs: [], prev: null };
       live = '';
       unseen = false;

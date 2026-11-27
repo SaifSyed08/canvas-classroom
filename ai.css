@@ -275,4 +275,6 @@ html.gcx.gcx-still .gcx-ask .gcx-ask-rsz, html.gcx.gcx-still .gcx-spot { transit
 .gcx-ask-dl svg { flex: none; fill: currentColor; color: var(--gcx-link, #1a73e8); }
 .gcx-ask-dl span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .gcx-ask-dl small { flex: none; color: var(--gcx-muted, #5f6368); font-size: 12px; }
-.gcx-ask-dl[data-busy] { cursor: progress; opacity: .8; }
+.gcx-ask-dl.busy { border-color: var(--gcx-link, #1a73e8); }
+.gcx-ask-dl.busy small { color: var(--gcx-link, #1a73e8); }
+.gcx-ask-dl.busy:hover svg:last-child { color: var(--gcx-red, #d93025); }

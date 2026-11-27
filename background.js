@@ -233,7 +233,8 @@ chrome.runtime.onMessage.addListener((msg) => {
 // A Canvas file's bytes for a zip Ask made (the page can't read Canvas's file storage across
 // origins). Only Canvas and its storage, and only so big: it comes back as base64 in a message.
 const ZIP_FILE_MAX = 40e6;
-async function fileBytes(url, size) {
+const fileJobs = new Map(); // request id -> AbortController, so the page's Cancel stops a download
+async function fileBytes(url, size, signal) {
   let host = '';
   try {
     const u = new URL(url);
@@ -241,18 +242,29 @@ async function fileBytes(url, size) {
   } catch {}
   if (!/(^|\.)(instructure\.com|inscloudgate\.net|amazonaws\.com)$/.test(host)) throw new Error('not a Canvas file');
   if (size > ZIP_FILE_MAX) throw new Error('too big');
-  const r = await fetch(url, { credentials: /(^|\.)amazonaws\.com$/.test(host) ? 'omit' : 'include' });
+  const r = await fetch(url, { credentials: /(^|\.)amazonaws\.com$/.test(host) ? 'omit' : 'include', signal });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const buf = new Uint8Array(await r.arrayBuffer());
   if (buf.length > ZIP_FILE_MAX) throw new Error('too big');
   return b64(buf);
 }
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-  if (!msg || msg.type !== 'gcxFileBytes' || !sender.tab) return;
-  fileBytes(String(msg.url || ''), Number(msg.size) || 0).then(
-    (data) => reply({ b64: data }),
-    (e) => reply({ error: e.message }),
-  );
+  if (!msg || !sender.tab) return;
+  const id = `${sender.tab.id}:${String(msg.req || '').slice(0, 64)}`;
+  if (msg.type === 'gcxFileBytesCancel') {
+    fileJobs.get(id)?.abort();
+    fileJobs.delete(id);
+    return;
+  }
+  if (msg.type !== 'gcxFileBytes') return;
+  const ctrl = new AbortController();
+  if (msg.req) fileJobs.set(id, ctrl);
+  fileBytes(String(msg.url || ''), Number(msg.size) || 0, ctrl.signal)
+    .then(
+      (data) => reply({ b64: data }),
+      (e) => reply({ error: ctrl.signal.aborted ? 'cancelled' : e.message }),
+    )
+    .finally(() => fileJobs.delete(id));
   return true;
 });
 // Only whether there is one: the key itself never goes to the page.
