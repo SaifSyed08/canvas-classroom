@@ -109,6 +109,15 @@
       ['tray', 'M5 18v2h14v-2H5z'],
     ],
   };
+  // A link to another site (Zoom, Gradescope, a Google Doc): pins and shortcuts open those in a
+  // new tab; Canvas's own pages open in this one.
+  const outside = (href) => {
+    try {
+      return new URL(href, location.href).origin !== location.origin;
+    } catch {
+      return false;
+    }
+  };
   const svg = (name, size = 24) =>
     `<svg class="gcx-svg" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true">${
       PART_ICONS[name] ? PART_ICONS[name].map(([p, d]) => `<path class="p-${p}" d="${d}"/>`).join('') : `<path d="${ICONS[name]}"/>`
@@ -2002,7 +2011,7 @@
           list.length
             ? list
                 .map(
-                  (l, i) => `<div class="gcx-link${i === animateIdx ? ' gcx-pop' : ''}"><a href="${esc(l.href)}">${svg(l.icon || tabIcon(l.href), 18)}<span>${esc(l.label)}</span></a>
+                  (l, i) => `<div class="gcx-link${i === animateIdx ? ' gcx-pop' : ''}"><a href="${esc(l.href)}"${outside(l.href) ? ' target="_blank" rel="noopener noreferrer"' : ''}>${svg(l.icon || tabIcon(l.href), 18)}<span>${esc(l.label)}</span></a>
                   <button type="button" class="gcx-link-x" data-i="${i}" title="Remove ${esc(l.label)}" aria-label="Remove ${esc(l.label)}">${svg('close', 16)}</button></div>`,
                 )
                 .join('')
@@ -3430,7 +3439,7 @@
     const box = acts.querySelector('.gcx-card-links');
     const list = classLinks(id).slice(0, CARD_SHORTCUTS);
     const markup = list
-      .map((l) => `<a class="gcx-iconbtn gcx-card-link" href="${esc(l.href)}" aria-label="${esc(l.label)}">${svg(l.icon || tabIcon(l.href), 18)}</a>`)
+      .map((l) => `<a class="gcx-iconbtn gcx-card-link" href="${esc(l.href)}" aria-label="${esc(l.label)}"${outside(l.href) ? ' target="_blank" rel="noopener noreferrer"' : ''}>${svg(l.icon || tabIcon(l.href), 18)}</a>`)
       .join('');
     if (box.dataset.markup !== markup) {
       box.dataset.markup = markup;
