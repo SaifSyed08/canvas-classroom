@@ -399,10 +399,52 @@
     }
     const row = e.target.closest('.gcx-pp-row');
     if (row) {
+      clearTimeout(hoverTimer);
       const uid = Number(row.dataset.uid);
-      if (panel && panel.uid === uid && panel.anchor === row) return closePanel();
-      openPanel(uid, row);
+      if (panel && panel.uid === uid && panel.anchor === row) {
+        if (panel.hover) return void (panel.hover = false); // opened by hovering: the click keeps it
+        return closePanel();
+      }
+      // From the keyboard (no pointer position) it opens by the avatar, as before.
+      openPanel(uid, row, e.detail ? { x: e.clientX, y: e.clientY } : null);
     }
+  });
+
+  // Resting the mouse on a person opens their card with its corner at the pointer; it closes again
+  // once the mouse has left both the row and the card (unless a click kept it open).
+  let hoverTimer = 0;
+  let leaveTimer = 0;
+  let hushRow = null; // a row whose card was closed while the mouse sat on it: no reopening until it leaves
+  let lastPt = null;
+  view.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    lastPt = { x: e.clientX, y: e.clientY };
+    const row = e.target.closest('.gcx-pp-row');
+    if (!row) return;
+    clearTimeout(leaveTimer);
+    if (row === hushRow) return; // he just closed this one with the mouse still on it
+    const uid = Number(row.dataset.uid);
+    if (panel && panel.uid === uid && panel.anchor === row) return;
+    clearTimeout(hoverTimer);
+    hoverTimer = setTimeout(() => {
+      if (!row.isConnected || !row.matches(':hover') || (panel && !panel.hover)) return; // a card he clicked open stays put
+      openPanel(uid, row, lastPt, true);
+    }, 350);
+  });
+  const maybeLeave = () => {
+    clearTimeout(hoverTimer);
+    clearTimeout(leaveTimer);
+    leaveTimer = setTimeout(() => {
+      if (!panel || !panel.hover) return;
+      if (panel.el.matches(':hover') || (panel.anchor && panel.anchor.matches(':hover'))) return;
+      closePanel();
+    }, 280);
+  };
+  view.addEventListener('pointerout', (e) => {
+    const row = e.target.closest('.gcx-pp-row');
+    if (e.pointerType !== 'mouse' || !row || (e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.gcx-pp-row') === row)) return;
+    if (hushRow === row) hushRow = null;
+    maybeLeave();
   });
 
   // Search: people rows by name/email/pronouns, group cards by name or any member.
@@ -444,6 +486,8 @@
     const p = panel;
     if (!p) return;
     panel = null;
+    clearTimeout(hoverTimer);
+    if (p.anchor && p.anchor.matches(':hover')) hushRow = p.anchor;
     listeners.delete(p.refresh);
     document.removeEventListener('mousedown', p.outside, true);
     document.removeEventListener('keydown', p.onKey, true);
@@ -454,7 +498,7 @@
     if (refocus && p.anchor && p.anchor.isConnected) p.anchor.focus({ preventScroll: true });
   }
 
-  function openPanel(uid, anchor) {
+  function openPanel(uid, anchor, pt = null, hover = false) {
     closePanel();
     const person = () => byId.get(uid) || findMember(uid) || { id: uid, name: 'Unknown', roles: [] };
     const p0 = person();
@@ -591,8 +635,14 @@
       noteEl.classList.toggle('busy', note.startsWith('Checking'));
     };
 
-    // Next to the avatar of whatever was clicked; above it when there's no room below. Phones get a bottom sheet.
+    // At the pointer when it came from the mouse (kept as an offset into the row, so a scroll
+    // carries it along); otherwise next to the avatar, above it when there's no room below.
+    // Phones get a bottom sheet.
     let lastRect = null;
+    const at = pt && anchor ? (() => {
+      const ar = anchor.getBoundingClientRect();
+      return { dx: pt.x - ar.left, dy: pt.y - ar.top };
+    })() : null;
     const place = () => {
       if (innerWidth < 600) {
         pop.classList.add('gcx-pp-sheet');
@@ -601,12 +651,25 @@
       }
       pop.classList.remove('gcx-pp-sheet');
       const a = panel && panel.anchor && panel.anchor.isConnected ? panel.anchor : null;
+      const W = pop.offsetWidth;
+      const H = pop.offsetHeight;
+      if (a && at) {
+        // Its corner on the pointer, flipped to whichever side has room.
+        const ar = a.getBoundingClientRect();
+        const x = ar.left + at.dx;
+        const y = ar.top + at.dy;
+        const right = x + 6 + W <= innerWidth - 12;
+        const down = y + 6 + H <= innerHeight - 12;
+        pop.style.bottom = '';
+        pop.style.left = Math.max(12, right ? x + 6 : x - 6 - W) + 'px';
+        pop.style.top = Math.max(12, down ? y + 6 : Math.max(12, y - 6 - H)) + 'px';
+        pop.style.transformOrigin = `${down ? 'top' : 'bottom'} ${right ? 'left' : 'right'}`;
+        return;
+      }
       const target = a && (a.querySelector('.gcx-pp-av') || a);
       const r = target ? target.getBoundingClientRect() : lastRect;
       if (!r) return;
       lastRect = r;
-      const W = pop.offsetWidth;
-      const H = pop.offsetHeight;
       pop.style.left = Math.max(12, Math.min(r.left - 8, innerWidth - W - 12)) + 'px';
       if (r.bottom + 8 + H <= innerHeight - 12 || r.top - 8 - H < 12) {
         pop.style.bottom = '';
@@ -645,7 +708,12 @@
     const onKey = (e) => {
       if (e.key === 'Escape') closePanel(true);
     };
-    panel = { el: pop, uid, anchor, refresh, outside, onKey, onMove };
+    panel = { el: pop, uid, anchor, refresh, outside, onKey, onMove, hover };
+    // Hover-opened: leaving the card (and its row) closes it, like leaving the row does.
+    pop.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && maybeLeave());
+    pop.addEventListener('pointerenter', () => clearTimeout(leaveTimer));
+    // Using the card (copying the email, reading the bio) keeps it open.
+    pop.addEventListener('mousedown', () => panel && panel.el === pop && (panel.hover = false));
     pop.addEventListener('animationend', (e) => e.target.classList.remove('gcx-new'));
     pop.addEventListener('click', (e) => {
       if (e.target.closest('.gcx-pp-x')) return closePanel(true);
@@ -669,7 +737,8 @@
     addEventListener('scroll', onMove, { capture: true, passive: true });
     addEventListener('resize', onMove);
     refresh();
-    pop.querySelector('.gcx-pp-x').focus({ preventScroll: true });
+    // A click moves focus into the card; a hover doesn't (he may be typing in the filter).
+    if (!hover) pop.querySelector('.gcx-pp-x').focus({ preventScroll: true });
     loadProfile(uid);
   }
   function findMember(uid) {

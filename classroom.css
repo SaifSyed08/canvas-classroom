@@ -1262,7 +1262,7 @@ tr:hover .gcx-grade-btn, .gcx-grade-btn:focus-visible, tr.gcx-grade-dim .gcx-gra
 
 /* ---------- done circles: always a hollow ring; on hover the check draws itself in */
 .gcx-check path { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset .28s cubic-bezier(.3,.7,.3,1); }
-:is(.gcx-due-done, .gcx-todo-done) { opacity: .55 !important; }
+:is(.gcx-due-done, .gcx-todo-done) { opacity: 1 !important; }
 :is(.gcx-due-row, .gcx-row):hover :is(.gcx-due-done, .gcx-todo-done), :is(.gcx-due-done, .gcx-todo-done):focus-visible, .gcx-todo-done.on, .gcx-going :is(.gcx-due-done, .gcx-todo-done) { opacity: 1 !important; }
 :is(.gcx-due-done, .gcx-todo-done):is(:hover, :focus-visible) .gcx-check path, .gcx-todo-done.on .gcx-check path, .gcx-going :is(.gcx-due-done, .gcx-todo-done) .gcx-check path { stroke-dashoffset: 0; }
 html.gcx-still .gcx-check path { transition: none; }
@@ -1297,3 +1297,6 @@ html.gcx-still .gcx-roll > * { transition: none !important; }
 /* the Pinned plus sits centred while it's just a plus */
 .gcx-links-add.gcx-roll { gap: 0; padding-left: 8px; padding-right: 8px; }
 .gcx-links-add.gcx-roll:is(:hover, :focus-visible, [aria-expanded="true"]) { gap: 4px; padding-right: 12px; }
+/* done circles: a solid ring, and hovering doesn't darken it (just the check drawing in) */
+:is(.gcx-due-done, .gcx-todo-done):not(.on):is(:hover, :focus-visible) { background: var(--gcx-card) !important; }
+.gcx-going :is(.gcx-due-done, .gcx-todo-done) { background: var(--c, var(--gcx-link)) !important; }
