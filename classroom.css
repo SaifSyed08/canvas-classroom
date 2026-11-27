@@ -1325,3 +1325,27 @@ html.gcx :is(.gcx-due-done, .gcx-todo-done):not(.on):is(:hover, :focus-visible) 
 :is(.gcx-upc-foot a, .gcx-ann-foot a, .gcx-ann-foot button, .gcx-gn-more, .gcx-bell-past, .gcx-pp-bio-more, .gcx-asg-a, .gcx-more-link, .gcx-bell-all, .gcx-pp-more):is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--gcx-link) 12%, transparent) !important; text-decoration: none !important; opacity: 1 !important; outline: none;
 }
+
+/* ---------- hints (a button's title, see the cursor card in classroom.js): the same card, words only */
+.gcx-cursor-tip .gcx-lc-row:only-child:not(:has(svg)) { padding: 6px 10px; }
+
+/* ---------- dropdowns (dressSelect): our button over the hidden native select; the list is a miniMenu */
+.gcx-dd-native { position: absolute !important; width: 1px !important; height: 1px !important; opacity: 0 !important; pointer-events: none !important; }
+.gcx-dd {
+  display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px 0 14px; max-width: 100%; box-sizing: border-box;
+  border: 1px solid var(--gcx-border); border-radius: 18px; background: var(--gcx-card); color: var(--gcx-text);
+  font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color .15s ease, border-color .15s ease;
+}
+.gcx-dd:hover, .gcx-dd[aria-expanded="true"] { background: var(--gcx-bg2); }
+.gcx-dd:focus-visible { outline: 2px solid var(--gcx-link); outline-offset: 2px; }
+.gcx-dd-tx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gcx-dd > .gcx-svg { flex: none; color: var(--gcx-muted); fill: currentColor; transition: transform .2s ease; }
+.gcx-dd[aria-expanded="true"] > .gcx-svg { transform: rotate(180deg); }
+.gcx-dd:disabled { opacity: .5; cursor: default; }
+.gcx-mini { max-height: min(60vh, 420px); overflow-y: auto; }
+
+/* the class color picker's "Any color" box: a round swatch like the presets */
+.gcx-colorpop-own input[type="color"] { -webkit-appearance: none; appearance: none; width: 28px; height: 28px; border-radius: 50%; overflow: hidden; border: 2px solid var(--gcx-border); }
+.gcx-colorpop-own input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.gcx-colorpop-own input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 50%; }
+.gcx-colorpop-own input[type="color"]:hover { border-color: var(--gcx-link); }

@@ -133,7 +133,7 @@ let pageCount = 0;
 let currentPage = 1;
 
 function sendState() {
-  post({ type: 'state', htmlView: HTML ? htmlView : undefined, page: currentPage, pages: pageCount, zoom, fit: fitMode });
+  post({ type: 'state', page: currentPage, pages: pageCount, zoom, fit: fitMode });
 }
 
 // ---------------------------------------------------------------- PDF
@@ -220,8 +220,6 @@ function applyZoom(z, anchor, mode = null) {
   if (MODE === 'pdf') pagesEl.style.setProperty('--scale-factor', z * PT);
   else {
     textEl.style.setProperty('--zoom', z);
-    const hf = document.getElementById('html');
-    if (hf) hf.style.zoom = String(z);
   }
   if (ref) {
     const r2 = ref.el.getBoundingClientRect();
@@ -490,55 +488,18 @@ async function withSiblings(text) {
   return dt + doc.documentElement.outerHTML;
 }
 
-// The page view: htmlbox.html (a sandboxed extension page, see htmlbox.js) gets the file and shows
-// it with its own scripts. The parent's pill switches between the page and its code.
-let htmlView = 'page';
-function setHtmlView(v) {
-  const frame = document.getElementById('html');
-  htmlView = v === 'code' ? 'code' : 'page';
-  frame.hidden = htmlView !== 'page';
-  textEl.hidden = htmlView === 'page';
-  try {
-    localStorage.setItem('gcx:htmlView', htmlView);
-  } catch {}
-  sendState();
-}
+// The page view: the overlay on the Canvas page shows the page in htmlbox.html (a sandboxed
+// extension page, see htmlbox.js; Chrome won't load it nested inside this frame). This frame keeps
+// the code view and sends the page up, with its stylesheets and pictures already filled in.
 async function showHtml(text) {
-  const frame = document.getElementById('html');
   text = await withSiblings(text).catch(() => text);
   // Links open in a new tab.
   const head = '<base target="_blank">';
   const HEAD = /<head(\s[^>]*)?>/i;
   const DOCTYPE = /^\s*(<!doctype[^>]*>)/i;
   const page = HEAD.test(text) ? text.replace(HEAD, (m) => m + head) : DOCTYPE.test(text) ? text.replace(DOCTYPE, (m) => `${m}<head>${head}</head>`) : `<head>${head}</head>${text}`;
-  let shown = false;
-  await new Promise((resolve) => {
-    const timer = setTimeout(done, 5000);
-    function done() {
-      clearTimeout(timer);
-      window.removeEventListener('message', on);
-      resolve();
-    }
-    function on(e) {
-      if (e.source !== frame.contentWindow || !e.data || e.data.gcxbox !== 1 || e.data.type !== 'ready') return;
-      // Its origin is opaque ("null"), so it can only be addressed with '*'; it is our own frame.
-      frame.contentWindow.postMessage({ gcxbox: 1, html: page }, '*');
-      shown = true;
-      done();
-    }
-    window.addEventListener('message', on);
-    frame.src = 'htmlbox.html';
-  });
-  // A click in the page moves focus into it; leaving it brings the keys (Esc, zoom) back here.
-  frame.addEventListener('mouseleave', () => {
-    if (document.activeElement === frame) scroller.focus({ preventScroll: true });
-  });
-  let v = 'page';
-  try {
-    if (localStorage.getItem('gcx:htmlView') === 'code') v = 'code';
-  } catch {}
-  // The page view never came up: show the code (the toggle can still try the page).
-  setHtmlView(shown ? v : 'code');
+  textEl.hidden = false;
+  post({ type: 'htmlPage', html: page });
 }
 
 // ---------------------------------------------------------------- input
@@ -586,10 +547,10 @@ document.addEventListener('keydown', (e) => {
 // A click on the dark space around the pages closes the viewer (like Drive).
 let downOnBackdrop = false;
 scroller.addEventListener('mousedown', (e) => {
-  downOnBackdrop = e.button === 0 && !e.target.closest('.page, #text, #html');
+  downOnBackdrop = e.button === 0 && !e.target.closest('.page, #text');
 });
 scroller.addEventListener('click', (e) => {
-  if (downOnBackdrop && !e.target.closest('.page, #text, #html') && !String(window.getSelection() || '')) post({ type: 'backdrop' });
+  if (downOnBackdrop && !e.target.closest('.page, #text') && !String(window.getSelection() || '')) post({ type: 'backdrop' });
   downOnBackdrop = false;
 });
 
@@ -601,7 +562,6 @@ window.addEventListener('message', (e) => {
   else if (m.type === 'fit' && m.reset) applyZoom(MODE === 'pdf' ? autoZoom() : 1, null, 'auto');
   else if (m.type === 'fit') applyZoom(MODE === 'pdf' ? (fitMode === 'width' ? autoZoom() : widthZoom()) : 1, null, MODE === 'pdf' ? (fitMode === 'width' ? 'auto' : 'width') : 'auto');
   else if (m.type === 'goto') goto(Number(m.page) || 1);
-  else if (m.type === 'htmlView' && HTML) setHtmlView(m.v);
   else if (m.type === 'focus') scroller.focus({ preventScroll: true });
 });
 

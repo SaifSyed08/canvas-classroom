@@ -3002,6 +3002,7 @@
     const nameOf = new Map(courses.map((c) => [c.id, prettyName(c)]));
     const select = view.querySelector('select');
     select.insertAdjacentHTML('beforeend', courses.map((c) => `<option value="${c.id}">${esc(prettyName(c))}</option>`).join(''));
+    dressSelect(select);
     // A class that isn't on his dashboard (opened from its own Classwork) still filters.
     if (/^\d+$/.test(courseFilter) && !courses.some((c) => String(c.id) === courseFilter)) select.insertAdjacentHTML('beforeend', `<option value="${courseFilter}">This class</option>`);
     select.value = courseFilter;
@@ -3496,6 +3497,64 @@
   };
   // A small menu by a button: [{label, icon, run, danger}] items, closes on pick, outside click, Esc.
   let closeMiniMenu = null;
+  // Sliders draw their filled part from --v (0-100%), kept in step as they move.
+  const rangeFill = (r) => {
+    const min = Number(r.min) || 0;
+    const max = Number(r.max) || 100;
+    r.style.setProperty('--v', `${((Number(r.value) - min) / (max - min || 1)) * 100}%`);
+  };
+  document.addEventListener('input', (e) => {
+    const r = (e.composedPath && e.composedPath()[0]) || e.target;
+    if (r && r.classList && r.classList.contains('gcx-set-range')) rangeFill(r);
+  }, true);
+  const fillRanges = (root) => root && root.querySelectorAll && root.querySelectorAll('input.gcx-set-range').forEach(rangeFill);
+  // A <select> shown as our own button and menu (the native list is the operating system's).
+  // The select stays in the page, hidden, and keeps its value and change events.
+  function dressSelect(sel) {
+    if (!sel || sel.dataset.gcxDressed) return;
+    sel.dataset.gcxDressed = '1';
+    const btn = el(`<button type="button" class="gcx-dd" aria-haspopup="menu" aria-expanded="false"><span class="gcx-dd-tx"></span>${svg('chevron', 18)}</button>`);
+    if (sel.className) btn.classList.add(...sel.className.split(/\s+/).filter(Boolean).map((c) => c + '-dd'));
+    const label =
+      sel.getAttribute('aria-label') ||
+      (() => {
+        const l = sel.closest('label');
+        if (!l) return '';
+        const c = l.cloneNode(true);
+        c.querySelectorAll('select, .gcx-dd').forEach((n) => n.remove());
+        return c.textContent.trim();
+      })();
+    const sync = () => {
+      const o = sel.options[sel.selectedIndex];
+      btn.querySelector('.gcx-dd-tx').textContent = o ? o.textContent : '';
+      btn.setAttribute('aria-label', `${label ? label + ': ' : ''}${o ? o.textContent : ''}`);
+      btn.disabled = sel.disabled;
+    };
+    sel.after(btn);
+    sel.classList.add('gcx-dd-native');
+    sel.tabIndex = -1;
+    sel.setAttribute('aria-hidden', 'true');
+    sync();
+    sel.addEventListener('change', sync);
+    new MutationObserver(sync).observe(sel, { childList: true, subtree: true, attributes: true });
+    btn.addEventListener('click', () =>
+      miniMenu(
+        btn,
+        [...sel.options].map((o, i) => ({
+          label: o.textContent,
+          icon: '',
+          on: i === sel.selectedIndex,
+          run: () => {
+            if (sel.selectedIndex === i) return;
+            sel.selectedIndex = i;
+            sel.dispatchEvent(new Event('change', { bubbles: true }));
+            sync();
+            btn.focus({ preventScroll: true });
+          },
+        })),
+      ),
+    );
+  }
   function miniMenu(btn, items, heading = '') {
     if (closeMiniMenu) {
       const same = btn.getAttribute('aria-expanded') === 'true';
@@ -3506,7 +3565,7 @@
       .map((it, i) =>
         it.sep
           ? '<div class="gcx-mini-sep"></div>'
-          : `<div class="gcx-mini-row"><button type="button" role="${it.on != null ? 'menuitemradio' : 'menuitem'}"${it.on != null ? ` aria-checked="${!!it.on}"` : ''} class="gcx-mini-item${it.danger ? ' danger' : ''}${it.on ? ' on' : ''}" data-i="${i}">${svg(it.icon, 18)}<span>${esc(it.label)}</span>${it.on ? svg('check', 16) : ''}</button>${
+          : `<div class="gcx-mini-row"><button type="button" role="${it.on != null ? 'menuitemradio' : 'menuitem'}"${it.on != null ? ` aria-checked="${!!it.on}"` : ''} class="gcx-mini-item${it.danger ? ' danger' : ''}${it.on ? ' on' : ''}" data-i="${i}">${it.icon ? svg(it.icon, 18) : ''}<span>${esc(it.label)}</span>${it.on ? svg('check', 16) : ''}</button>${
               it.remove ? `<button type="button" class="gcx-mini-x" data-x="${i}" title="Remove" aria-label="Remove ${esc(it.label)}">${svg('close', 16)}</button>` : ''
             }</div>`,
       )
@@ -4712,6 +4771,9 @@
     window.dispatchEvent(new CustomEvent('gcx:prefs'));
   }
   function bindSettings(box) {
+    fillRanges(box);
+    // The pet sliders arrive a moment later (pets.js fills its own part).
+    setTimeout(() => fillRanges(box), 300);
     box.addEventListener('click', (e) => {
       if (e.target.closest('.gcx-speed-run')) return startBench();
       if (e.target.closest('.gcx-speed-copy')) {
@@ -5159,6 +5221,16 @@
     .gcx-set-tone button { flex: 1; height: 30px; border: 0; border-radius: 8px; background: none; color: var(--gcx-muted, #71717a); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
     .gcx-set-tone button[aria-checked="true"] { background: var(--gcx-card, #fff); color: var(--gcx-text, #18181b); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
     .gcx-set-val { float: right; font-variant-numeric: tabular-nums; }
+    .gcx-set-range { -webkit-appearance: none; appearance: none; height: 18px; background: transparent; }
+    .gcx-set-range::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--gcx-link, #4f46e5) var(--v, 50%), color-mix(in srgb, var(--gcx-text, #18181b) 16%, transparent) var(--v, 50%)); }
+    .gcx-set-range::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: var(--gcx-link, #4f46e5); border: 2px solid var(--gcx-card, #fff); box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .12s ease; }
+    .gcx-set-range:hover::-webkit-slider-thumb, .gcx-set-range:focus-visible::-webkit-slider-thumb { transform: scale(1.15); }
+    .gcx-set-range:focus-visible { outline: none; }
+    /* scrollbars inside BetterCampus's panel: the page's slim ones don't reach in here */
+    .gcx-bc-panel::-webkit-scrollbar, .gcx-bc-panel *::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+    .gcx-bc-panel::-webkit-scrollbar-thumb, .gcx-bc-panel *::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 6px; background-clip: padding-box; background-color: color-mix(in srgb, var(--gcx-text, #18181b) 22%, transparent); }
+    .gcx-bc-panel::-webkit-scrollbar-thumb:hover, .gcx-bc-panel *::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--gcx-text, #18181b) 38%, transparent); }
+    .gcx-bc-panel::-webkit-scrollbar-button, .gcx-bc-panel *::-webkit-scrollbar-button { display: none; }
     .gcx-set-range { display: block; width: 100%; margin: 4px 0 0; accent-color: var(--gcx-link, #4f46e5); cursor: pointer; }
     .gcx-set-fonts { display: flex; gap: 6px; }
     .gcx-set-fonts button { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px 6px; border: 1px solid var(--gcx-border, #e4e4e7);
@@ -6594,7 +6666,7 @@
   }
 
   // ---------------------------------------------------------------- shared with fileview.js and ai.js
-  window.gcx = { api, esc, el, svg, fileTile, swr, store, HOVER_CARD_DELAY, user: PAGE_USER, confetti, coursesReady, prettyName, toast, COURSE_ID, VIEW, getMe: () => me, prefs, fixInlineColors, news };
+  window.gcx = { api, esc, el, svg, fileTile, swr, store, HOVER_CARD_DELAY, dressSelect, user: PAGE_USER, confetti, coursesReady, prettyName, toast, COURSE_ID, VIEW, getMe: () => me, prefs, fixInlineColors, news };
 
   // ---------------------------------------------------------------- loading bar
   // A thin bar across the top of the page (not the rail): dark grey track, filled with the
@@ -6918,6 +6990,7 @@
     };
     // One short line, like the link preview's: "Open", "Open in new tab", or a shortcut's name.
     const label = (t) => {
+      if (t.dataset.gcxTitle) return t.dataset.gcxTitle;
       if (t.dataset.gcxTip) return t.dataset.gcxTip;
       if (t.matches('a.gcx-card-link')) return (t.getAttribute('aria-label') || 'Open').trim();
       return t.target === '_blank' || mod ? 'Open in new tab' : 'Open';
@@ -6926,8 +6999,35 @@
       const text = label(t);
       if (tip.dataset.key === text) return;
       tip.dataset.key = text;
-      tip.innerHTML = `<div class="gcx-lc-row"><span class="gcx-lc-tx"><b></b></span>${svg('open', 16)}</div>`;
+      // A link says Open (with the open icon); a button's hint is just its words.
+      tip.innerHTML = `<div class="gcx-lc-row"><span class="gcx-lc-tx"><b></b></span>${t.dataset.gcxTitle ? '' : svg('open', 16)}</div>`;
       tip.querySelector('b').textContent = text;
+    };
+    // Our own buttons' title="" hints show as this card instead of the browser's gray tooltip:
+    // the title moves to data-gcx-title (and to aria-label when the button has no words of its own).
+    const OURS = '[class*="gcx-"], [id^="gcx-"]';
+    const takeTitle = (n) => {
+      if (!n || !n.hasAttribute || !n.hasAttribute('title') || !n.matches(OURS)) return;
+      const t = n.getAttribute('title').trim();
+      n.removeAttribute('title');
+      if (t) n.dataset.gcxTitle = t;
+      else delete n.dataset.gcxTitle;
+      // A button with no words of its own is named by its hint (and renamed when the hint changes).
+      if (t && (n.dataset.gcxAria || (!n.hasAttribute('aria-label') && !n.textContent.trim()))) {
+        n.setAttribute('aria-label', t);
+        n.dataset.gcxAria = '1';
+      }
+      if (on === n && tip) draw(n);
+    };
+    // Code that sets a new title later (a toggle's label, say) is caught at once, so the browser's
+    // own tooltip never shows and the card doesn't keep the old words.
+    new MutationObserver((recs) => recs.forEach((r) => takeTitle(r.target))).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['title'] });
+    const tipTarget = (e) => {
+      const real = (e.composedPath && e.composedPath()[0]) || e.target;
+      if (!real || !real.closest) return null;
+      const titled = real.closest('[title]');
+      if (titled) takeTitle(titled);
+      return real.closest('[data-gcx-title], [data-gcx-tip], .gcx-link > a, a.gcx-card-link');
     };
     const ensure = () => {
       if (tip) return;
@@ -6950,7 +7050,7 @@
       (e) => {
         if (e.pointerType !== 'mouse') return;
         last = { clientX: e.clientX, clientY: e.clientY };
-        const t = e.target.closest && e.target.closest('[data-gcx-tip], .gcx-link > a, a.gcx-card-link');
+        const t = tipTarget(e);
         if (!t) return on && hide();
         ensure();
         mod = e.ctrlKey || e.metaKey;
@@ -6974,7 +7074,7 @@
     document.addEventListener('pointerout', (e) => !e.relatedTarget && hide(), { passive: true });
     // Keyboard focus on a shortcut shows the same card just under it (the icon has no visible name).
     document.addEventListener('focusin', (e) => {
-      const t = e.target.closest && e.target.closest('a.gcx-card-link, .gcx-link > a, [data-gcx-tip]');
+      const t = tipTarget(e);
       if (!t || !t.matches(':focus-visible')) return;
       ensure();
       on = t;

@@ -58,6 +58,9 @@ text reads badly on dark); class colors go on icons, rings and accents.
 | Quiet icon button | `.gcx-cbar-set` (course bar), `.gcx-iconbtn` (cards) | no fill until hovered |
 | Rolling "+" | `.gcx-roll` with `.gcx-roll-tx` | small secondary actions only (Pinned "+ Add"). Never on a main action: "Add or create" stays a full labelled button |
 | Settings rows | `toggle()`, `head()`, `card()` inside `settingsHtml()`; styles in `SETTINGS_CSS` (it renders inside BetterCampus's shadow root) | keep settings lean; no preset layers over existing controls |
+| Dropdown | `dressSelect(select)` (also `gcx.dressSelect`) → `.gcx-dd` button + a `miniMenu` list | never a bare `<select>`: write the select, then dress it; it keeps the value and the change event |
+| Slider | `input.gcx-set-range` | our track, fill (`--v`, kept by a document `input` listener) and thumb; styles in `SETTINGS_CSS` |
+| Hint | `title="…"` on any of our elements | shown as the cursor card (words only, same 800 ms rest), never the browser's tooltip; converted on first hover |
 | Viewer pill | `.gcx-fv-pill` > `.gcx-fv-pb` buttons | zoom, page number, and the HTML page / code toggle live here, not in new bars |
 
 ## Icons and motion

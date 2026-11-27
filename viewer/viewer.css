@@ -24,10 +24,7 @@ body { overflow: hidden; }
   font: calc(13px * var(--zoom, 1)) / 1.55 ui-monospace, "Cascadia Code", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4;
 }
 #text[hidden] { display: none; }
-/* An HTML page: right under the Page / Code switch, filling the rest of the frame. */
 #pages:empty { display: none; }
-#html { display: block; margin: 16px auto 80px; width: min(1100px, calc(100% - 48px)); height: calc(100vh - 96px); border: 0; border-radius: 4px; background: #fff; box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
-#html[hidden] { display: none; }
 
 #status { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; pointer-events: none; transition: opacity 0.25s ease; }
 #status.gone { opacity: 0; }

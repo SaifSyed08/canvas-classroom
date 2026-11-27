@@ -393,3 +393,6 @@ html.gcx-asg:not(.gcx-asg-reveal) .gcx-floatbar :is(button, a) { box-shadow: 0 2
 /* a tool's Full screen button sits in the bottom corner of its box */
 html.gcx-asg-tool .gcx-asg-full-tool { top: auto; bottom: 12px; right: 12px; }
 .gcx-asg-embed > .gcx-asg-full { top: auto; bottom: 8px; right: 8px; }
+
+/* the attempt picker draws as a small dropdown */
+.gcx-asg-attsel .gcx-dd { height: 30px; font-size: 13px; padding: 0 8px 0 12px; }

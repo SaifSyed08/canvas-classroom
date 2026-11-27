@@ -165,3 +165,8 @@ html.gcx #gcx-fv .gcx-fv-pg input[type="text"]:focus { border-color: #8ab4f8 !im
 
 /* the "not shared with you" card's way out to Canvas's own page */
 .gcx-fv-alt { margin-top: 4px; color: #8ab4f8 !important; font-size: 13px; text-decoration: underline !important; }
+
+/* an HTML file's page view (fileview.js showPage): a white page over the code view */
+#gcx-fv .gcx-fv-frame.gcx-fv-page { inset: 16px 24px 80px; width: auto; height: auto; max-width: 1100px; margin: 0 auto; border-radius: 4px; background: #fff; box-shadow: 0 10px 30px rgba(0,0,0,.3); }
+#gcx-fv .gcx-fv-frame.gcx-fv-page[hidden] { display: none; }
+#gcx-fv .gcx-fv-pill [hidden] { display: none !important; }

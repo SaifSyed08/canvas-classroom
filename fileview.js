@@ -107,7 +107,7 @@
         <button type="button" class="gcx-fv-pb gcx-fv-zin" title="Zoom in (Ctrl +)" aria-label="Zoom in">${icon('plus', 18)}</button>
         <span class="gcx-fv-sep gcx-fv-hsep" hidden></span>
         <button type="button" class="gcx-fv-pb gcx-fv-hview" hidden></button>
-        <span class="gcx-fv-sep"></span>
+        <span class="gcx-fv-sep gcx-fv-psep"></span>
         <label class="gcx-fv-pg"><input type="text" inputmode="numeric" aria-label="Page number" value="1"><span>/ 1</span></label>
       </div>`;
     return root;
@@ -241,6 +241,52 @@
   }
   gcx.openLocalFile = openLocalFile;
 
+  // An HTML file shown as the page it is: htmlbox.html, an extension page in the manifest's sandbox
+  // list, in a frame without allow-same-origin, so the file's own scripts run (it looks the way it
+  // does opened on its own) but can't reach Canvas, this page, the extension or his cookies. It sits
+  // over the code view; the pill's toggle switches between them.
+  const BOX_URL = chrome.runtime.getURL('viewer/htmlbox.html');
+  function showPage(me, page) {
+    if (state !== me || !ov) return;
+    const stage = ov.querySelector('.gcx-fv-stage');
+    me.box?.remove();
+    const box = document.createElement('iframe');
+    box.className = 'gcx-fv-frame gcx-fv-page';
+    box.title = 'Page preview';
+    box.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals');
+    const onReady = (e) => {
+      if (e.source !== box.contentWindow || !e.data || e.data.gcxbox !== 1 || e.data.type !== 'ready') return;
+      removeEventListener('message', onReady);
+      // Its origin is opaque, so it's addressed with '*'; it is the frame made just above.
+      box.contentWindow.postMessage({ gcxbox: 1, html: page }, '*');
+    };
+    addEventListener('message', onReady);
+    box.src = BOX_URL;
+    // A click in the page moves focus into it; leaving it hands Esc back to the viewer.
+    box.addEventListener('mouseleave', () => {
+      if (document.activeElement === box) ov?.querySelector('.gcx-fv-close')?.focus({ preventScroll: true });
+    });
+    me.box = box;
+    me.html = true;
+    if (!me.htmlView) {
+      try {
+        me.htmlView = localStorage.getItem('gcx:htmlView') === 'code' ? 'code' : 'page';
+      } catch {
+        me.htmlView = 'page';
+      }
+    }
+    stage.append(box);
+    setHtmlView(me, me.htmlView);
+  }
+  function setHtmlView(me, v) {
+    me.htmlView = v === 'code' ? 'code' : 'page';
+    try {
+      localStorage.setItem('gcx:htmlView', me.htmlView);
+    } catch {}
+    if (me.box) me.box.hidden = me.htmlView !== 'page';
+    if (me.frame) me.frame.style.visibility = me.htmlView === 'page' && me.box ? 'hidden' : '';
+    syncPill();
+  }
   // Paths like "style.css", "css/site.css" or "../img/a.png" from a file in Canvas folder `fid`:
   // walked through its folders by name; each match gets a signed link.
   async function siblingUrls(meta, names) {
@@ -351,7 +397,7 @@
         fitImage(me, true);
         ov.querySelector('.gcx-fv-pill').hidden = false;
         ov.querySelector('.gcx-fv-pg').hidden = true;
-        ov.querySelector('.gcx-fv-sep').hidden = true;
+        ov.querySelector('.gcx-fv-psep').hidden = true;
         ov.querySelector('.gcx-fv-fit').hidden = false;
         done();
       });
@@ -475,7 +521,10 @@
     fitBtn.innerHTML = icon((state.kind === 'image' ? state.fit === 'auto' : toWidth) ? 'zoomIn' : 'zoomOut');
     // An HTML file: one toggle between the page and its code (its icon is where it takes you).
     const hv = ov.querySelector('.gcx-fv-hview');
-    hv.hidden = ov.querySelector('.gcx-fv-hsep').hidden = !state.html;
+    hv.hidden = !state.html;
+    const onPage = state.html && state.htmlView !== 'code';
+    for (const n of ov.querySelectorAll('.gcx-fv-zout, .gcx-fv-pct, .gcx-fv-zin')) n.hidden = onPage;
+    ov.querySelector('.gcx-fv-hsep').hidden = !state.html || onPage;
     if (state.html) {
       const toCode = state.htmlView !== 'code';
       const label = toCode ? 'Show the code' : 'Show the page';
@@ -490,7 +539,7 @@
       pill.hidden = false;
       const paged = state.kind === 'pdf' && state.pages > 0;
       ov.querySelector('.gcx-fv-pg').hidden = !paged;
-      ov.querySelector('.gcx-fv-sep').hidden = !paged;
+      ov.querySelector('.gcx-fv-psep').hidden = !paged;
     }
   }
   // Commands carry nothing private (zoom / page numbers), and the frame checks they came from its parent.
@@ -625,10 +674,7 @@
     root.querySelector('.gcx-fv-zin').addEventListener('click', () => zoomBy(1));
     root.querySelector('.gcx-fv-zout').addEventListener('click', () => zoomBy(-1));
     root.querySelector('.gcx-fv-hview').addEventListener('click', (e) => {
-      if (!state) return;
-      state.htmlView = e.currentTarget.dataset.to === 'code' ? 'code' : 'page';
-      toFrame({ type: 'htmlView', v: state.htmlView });
-      syncPill();
+      if (state) setHtmlView(state, e.currentTarget.dataset.to);
     });
     root.querySelector('.gcx-fv-pct').addEventListener('click', resetZoom);
     const stage = root.querySelector('.gcx-fv-stage');
@@ -702,7 +748,6 @@
     const m = e.data || {};
     if (m.gcxfv !== 1) return;
     if (m.type === 'ready') {
-      if (m.html) state.html = true;
       ov.classList.add('ready');
       syncPill();
     } else if (m.type === 'state') {
@@ -710,7 +755,6 @@
       state.pages = m.pages || 0;
       state.zoom = m.zoom || 1;
       state.fit = m.fit || null;
-      if (m.htmlView) state.htmlView = m.htmlView;
       syncPill();
     } else if (m.type === 'progress') {
       const bar = ov.querySelector('.gcx-fv-bar i');
@@ -726,6 +770,8 @@
         .arrayBuffer()
         .then((buf) => state === me && src.postMessage({ gcxfv: 1, type: 'data', bytes: buf }, origin, [buf]))
         .catch(() => card(me, 'This file couldn’t be read.'));
+    } else if (m.type === 'htmlPage' && typeof m.html === 'string') {
+      showPage(state, m.html);
     } else if (m.type === 'resolve' && !state.file) {
       // An HTML file's stylesheets and pictures: files of the same name in its Canvas folder.
       const me = state;

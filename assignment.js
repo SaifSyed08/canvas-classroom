@@ -1047,6 +1047,7 @@
 
     const hadFocus = work.contains(document.activeElement) && document.activeElement.matches('[data-turnin], [data-add]') ? document.activeElement.dataset : null;
     work.innerHTML = parts.join('') + tail;
+    work.querySelectorAll('select').forEach((s) => gcx.dressSelect && gcx.dressSelect(s));
     wireWork();
     if (hadFocus) work.querySelector(hadFocus.turnin != null ? '[data-turnin]' : '[data-add]')?.focus();
   }
@@ -1133,7 +1134,7 @@
     work.querySelector('[data-attempt]')?.addEventListener('change', (e) => {
       S.viewing = +e.target.value;
       renderWork();
-      work.querySelector('[data-attempt]')?.focus();
+      work.querySelector('.gcx-asg-attsel .gcx-dd, [data-attempt]')?.focus();
     });
     work.querySelector('[data-again]')?.addEventListener('click', () => {
       S.composing = true;
@@ -1389,7 +1390,7 @@
       S.viewing = 0;
       renderWork();
       renderComments();
-      work.querySelector('.gcx-asg-btn, [data-attempt]')?.focus();
+      work.querySelector('.gcx-asg-btn, .gcx-asg-attsel .gcx-dd')?.focus();
     } catch (e) {
       console.warn('[canvas-classroom] turn in', e);
       S.busy = false;
