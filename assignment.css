@@ -385,8 +385,3 @@ html.gcx-asg:not(.gcx-asg-reveal) :is([data-testid="student-footer"], #sequence_
   html:not(.gcx-still) .gcx-asg-copy:hover .gcx-svg { animation: gcx-ic-lift .3s ease-out; }
   html:not(.gcx-still) .gcx-asg-chip:hover .gcx-asg-chip-ic { animation: gcx-ic-lift .3s ease-out; }
 }
-
-/* "Add or create": a round plus that grows into the labelled button on hover */
-.gcx-asg-add.gcx-roll { display: inline-flex; width: auto; min-width: 40px; height: 40px; padding: 0 11px; gap: 0; border-radius: 20px; justify-content: flex-start; }
-.gcx-asg-add.gcx-roll:is(:hover, :focus-visible, [aria-expanded="true"]) { gap: 6px; padding: 0 14px 0 11px; }
-.gcx-asg-drophint { text-align: left; }
