@@ -1227,3 +1227,73 @@ tr:hover .gcx-grade-btn, .gcx-grade-btn:focus-visible, tr.gcx-grade-dim .gcx-gra
 /* a picture that couldn't load, in a post or preview (classroom.js) */
 .gcx-img-gone { display: inline-flex; align-items: center; gap: 6px; margin: 4px 0; padding: 4px 10px; border: 1px dashed var(--gcx-border); border-radius: 8px; color: var(--gcx-muted); font-size: 12px; line-height: 1.3; }
 .gcx-img-gone .gcx-svg { flex: none; fill: currentColor; }
+
+/* an announcement with no replies has nothing in its footer but a hidden Show more */
+.gcx-ann-foot:not(:has(a, button:not([hidden]))) { display: none; }
+
+/* ---------- icons: a brief nudge on hover, each fitting what it does. Off with the Motion setting
+   (gcx-still) and with reduced motion. */
+@keyframes gcx-ic-ring { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(14deg); } 45% { transform: rotate(-11deg); } 70% { transform: rotate(6deg); } }
+@keyframes gcx-ic-pop { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.18); } }
+@keyframes gcx-ic-tilt { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-14deg); } }
+@keyframes gcx-ic-spin { from { transform: rotate(0); } to { transform: rotate(90deg); } }
+@keyframes gcx-ic-dip { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(2px); } }
+@keyframes gcx-ic-lift { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+@media (prefers-reduced-motion: no-preference) {
+  html.gcx:not(.gcx-still) .gcx-bell:hover > .gcx-svg { transform-origin: 50% 10%; animation: gcx-ic-ring .5s ease-out; }
+  html.gcx:not(.gcx-still) .gcx-set-btn:hover > .gcx-svg { animation: gcx-ic-tilt .35s ease-out; }
+  html.gcx:not(.gcx-still) .gcx-mode-btn[data-icon="sun"]:hover > .gcx-svg { animation: gcx-ic-spin .4s ease-out; }
+  html.gcx:not(.gcx-still) .gcx-mode-btn:not([data-icon="sun"]):hover > .gcx-svg { animation: gcx-ic-tilt .35s ease-out; }
+  html.gcx:not(.gcx-still) .gcx-more-btn:hover > .gcx-svg { animation: gcx-ic-tilt .35s ease-out; }
+  html.gcx:not(.gcx-still) :is(.gcx-due-done, .gcx-todo-done):hover > .gcx-svg { animation: gcx-ic-pop .3s ease-out; }
+  html.gcx:not(.gcx-still) .gcx-ri:hover > .gcx-ri-ic > .gcx-svg { animation: gcx-ic-lift .3s ease-out; }
+  html.gcx:not(.gcx-still) .gcx-ri-course:hover > .gcx-ri-ic { animation: gcx-ic-pop .3s ease-out; }
+  html.gcx:not(.gcx-still) :is(.gcx-post-file, .gcx-row):hover :is(.gcx-row-ic, .gcx-ftype, .gcx-post-file > svg:first-child) { animation: gcx-ic-lift .3s ease-out; }
+  html.gcx:not(.gcx-still) .gcx-mini-item:hover > .gcx-svg:first-child { animation: gcx-ic-pop .28s ease-out; }
+}
+
+/* ---------- Classwork's top row never jumps to two lines (the Updating note, or one more chip, used
+   to push the filter onto a new line until the fresh copy landed) */
+.gcx-cw-head { flex-wrap: nowrap; min-width: 0; }
+.gcx-cw-head > .gcx-chip { flex: none; }
+.gcx-cw-head .gcx-filter { flex: 0 1 240px; min-width: 120px; }
+.gcx-cw-head .gcx-sync { flex: none; }
+@media (max-width: 640px) { .gcx-cw-head { flex-wrap: wrap; } }
+
+/* ---------- done circles: always a hollow ring; on hover the check draws itself in */
+.gcx-check path { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset .28s cubic-bezier(.3,.7,.3,1); }
+:is(.gcx-due-done, .gcx-todo-done) { opacity: .55 !important; }
+:is(.gcx-due-row, .gcx-row):hover :is(.gcx-due-done, .gcx-todo-done), :is(.gcx-due-done, .gcx-todo-done):focus-visible, .gcx-todo-done.on, .gcx-going :is(.gcx-due-done, .gcx-todo-done) { opacity: 1 !important; }
+:is(.gcx-due-done, .gcx-todo-done):is(:hover, :focus-visible) .gcx-check path, .gcx-todo-done.on .gcx-check path, .gcx-going :is(.gcx-due-done, .gcx-todo-done) .gcx-check path { stroke-dashoffset: 0; }
+html.gcx-still .gcx-check path { transition: none; }
+@media (prefers-reduced-motion: reduce) { .gcx-check path { transition: none; } }
+/* (room for the ring on dashboard chips, now that it's always there) */
+.gcx-due-row .gcx-due-item { padding-right: 36px; }
+
+/* ---------- "+" buttons: a plus that rolls left as its label slides out */
+.gcx-roll { overflow: hidden; }
+.gcx-roll > .gcx-svg { flex: none; transition: transform .35s cubic-bezier(.3,.7,.3,1); }
+.gcx-roll > .gcx-roll-tx { display: inline-block; max-width: 0; opacity: 0; white-space: nowrap; overflow: hidden; vertical-align: middle; transition: max-width .35s cubic-bezier(.3,.7,.3,1), opacity .2s ease .05s, margin .35s ease; margin-left: -6px; }
+.gcx-roll:is(:hover, :focus-visible, [aria-expanded="true"]) > .gcx-roll-tx { max-width: 160px; opacity: 1; margin-left: 0; }
+.gcx-roll:is(:hover, :focus-visible, [aria-expanded="true"]) > .gcx-svg { transform: rotate(-180deg); }
+html.gcx-still .gcx-roll > * { transition: none !important; }
+@media (prefers-reduced-motion: reduce) { .gcx-roll > * { transition: none !important; } }
+
+/* ---------- announcement titles: no link-blue on hover (the cursor tag says what it does) */
+.gcx-ann-title:hover, .gcx-ann-title:focus-visible { color: var(--gcx-text) !important; text-decoration: none !important; }
+.gcx-ann-title:hover { opacity: .85; }
+.gcx-cursor-tip {
+  position: fixed; left: 0; top: 0; z-index: 2147483000; pointer-events: none; padding: 4px 9px; border-radius: 8px;
+  background: color-mix(in srgb, var(--gcx-text, #1f1f1f) 92%, transparent); color: var(--gcx-card, #fff); font-size: 12px; font-weight: 600; white-space: nowrap;
+  opacity: 0; transition: opacity .12s ease; box-shadow: 0 2px 8px rgba(0,0,0,.2);
+}
+.gcx-cursor-tip.in { opacity: 1; }
+
+/* Classwork section headers: a see-through tint of the class color on hover */
+.gcx-topic-h { border-radius: 8px 8px 0 0; transition: background-color .15s ease; }
+.gcx-topic-h:hover, .gcx-topic-h:focus-visible { background: color-mix(in srgb, var(--c, var(--gcx-link)) 9%, transparent); outline: none; }
+/* touch screens can't hover: the rings show at full strength there */
+@media (hover: none) { :is(.gcx-due-done, .gcx-todo-done) { opacity: 1 !important; } }
+/* the Pinned plus sits centred while it's just a plus */
+.gcx-links-add.gcx-roll { gap: 0; padding-left: 8px; padding-right: 8px; }
+.gcx-links-add.gcx-roll:is(:hover, :focus-visible, [aria-expanded="true"]) { gap: 4px; padding-right: 12px; }

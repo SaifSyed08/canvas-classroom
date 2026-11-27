@@ -284,3 +284,8 @@ html.gcx.gcx-still .gcx-ask .gcx-ask-rsz, html.gcx.gcx-still .gcx-spot { transit
 @media (prefers-reduced-motion: reduce) { .gcx-ask-dl.busy .gcx-ask-dl-bar { animation: none; } }
 .gcx-ask-dl.busy small { color: var(--gcx-link, #1a73e8); }
 .gcx-ask-dl.busy:hover svg:last-child { color: var(--gcx-red, #d93025); }
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.gcx-still) .gcx-ask-dl:not(.busy):hover svg:last-child { animation: gcx-ic-dip .35s ease-out; }
+  html:not(.gcx-still) .gcx-ask-dl:hover svg:nth-child(2) { animation: gcx-ic-lift .3s ease-out; }
+}

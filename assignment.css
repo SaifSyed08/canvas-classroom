@@ -379,3 +379,14 @@ html.gcx-asg:not(.gcx-asg-reveal) :is(#sequence_footer, .module-sequence-footer,
 html.gcx-asg:not(.gcx-asg-reveal) :is([data-testid="student-footer"], #sequence_footer, .module-sequence-footer) { pointer-events: none; }
 html.gcx-asg:not(.gcx-asg-reveal) :is([data-testid="student-footer"], #sequence_footer, .module-sequence-footer) :is(button, a, [role="button"], input, label, select, textarea, [tabindex]) { pointer-events: auto; }
 html.gcx-asg:not(.gcx-asg-reveal) :is([data-testid="student-footer"], #sequence_footer, .module-sequence-footer) :is(button, a) { box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18) !important; }
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.gcx-still) .gcx-asg-full:hover .gcx-svg { animation: gcx-ic-pop .3s ease-out; }
+  html:not(.gcx-still) .gcx-asg-copy:hover .gcx-svg { animation: gcx-ic-lift .3s ease-out; }
+  html:not(.gcx-still) .gcx-asg-chip:hover .gcx-asg-chip-ic { animation: gcx-ic-lift .3s ease-out; }
+}
+
+/* "Add or create": a round plus that grows into the labelled button on hover */
+.gcx-asg-add.gcx-roll { display: inline-flex; width: auto; min-width: 40px; height: 40px; padding: 0 11px; gap: 0; border-radius: 20px; justify-content: flex-start; }
+.gcx-asg-add.gcx-roll:is(:hover, :focus-visible, [aria-expanded="true"]) { gap: 6px; padding: 0 14px 0 11px; }
+.gcx-asg-drophint { text-align: left; }

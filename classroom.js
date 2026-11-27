@@ -660,7 +660,7 @@
                 it.title + (it.due ? ' · ' + shortDate(it.due) + ', ' + timeOf(it.due) : ''),
               )}">${esc(it.title)}</a>${
                 /^[a-z_]+:\d+$/.test(it.key)
-                  ? `<button type="button" class="gcx-due-done" data-key="${esc(it.key)}"${it.ovr ? ` data-ovr="${esc(it.ovr)}"` : ''}${it.dis ? ' data-dis' : ''} title="Mark as done" aria-label="Mark as done: ${esc(it.title)}">${svg('check', 14)}</button>`
+                  ? `<button type="button" class="gcx-due-done" data-key="${esc(it.key)}"${it.ovr ? ` data-ovr="${esc(it.ovr)}"` : ''}${it.dis ? ' data-dis' : ''} title="Mark as done" aria-label="Mark as done: ${esc(it.title)}"><svg class="gcx-svg gcx-check" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2L18.5 7.8" pathLength="1"/></svg></button>`
                   : ''
               }</div>`,
           )
@@ -1867,7 +1867,7 @@
               <div class="gcx-ann-who"><b>${esc(author.name || 'Instructor')}</b><span>${when ? esc(postedWhen(when)) : ''}</span></div>
               ${a.read_state === 'unread' ? '<span class="gcx-ann-new">New</span>' : ''}
             </div>
-            <a class="gcx-ann-title" href="${esc(a.html_url)}">${esc(a.title)}</a>
+            <a class="gcx-ann-title" href="${esc(a.html_url)}" data-gcx-tip="Open announcement">${esc(a.title)}</a>
             <div class="gcx-ann-body">${cleanHtml(a.message)}</div>
             ${(() => {
               const files = annFiles(a, id);
@@ -1879,7 +1879,7 @@
             })()}
             <div class="gcx-ann-foot">
               <button type="button" class="gcx-ann-toggle" hidden>Show more</button>
-              <a href="${esc(a.html_url)}">${a.replies ? `${a.replies} ${a.replies === 1 ? 'reply' : 'replies'}` : 'Open'}</a>
+              ${a.replies ? `<a href="${esc(a.html_url)}">${a.replies} ${a.replies === 1 ? 'reply' : 'replies'}</a>` : ''}
             </div>
           </article>`;
           })
@@ -1965,7 +1965,7 @@
     const draw = (animateIdx = -1) => {
       const list = links();
       box.innerHTML = `
-        <div class="gcx-links-h"><span>Pinned</span><button class="gcx-links-add" type="button" aria-haspopup="dialog" aria-expanded="false">${svg('add', 18)}Add</button></div>
+        <div class="gcx-links-h"><span>Pinned</span><button class="gcx-links-add gcx-roll" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Add a pinned link">${svg('add', 18)}<span class="gcx-roll-tx">Add</span></button></div>
         <div class="gcx-links-list">${
           list.length
             ? list
@@ -3094,9 +3094,9 @@
     const byWork = (i) => i.submitted || i.graded || i.excused;
     const doneBtn = (i) => {
       if (i.marked && !byWork(i))
-        return `<button type="button" class="gcx-todo-done on" data-key="${esc(i.key)}" data-to="0" title="Mark as not done" aria-label="Mark as not done: ${esc(i.title)}">${svg('check', 14)}</button>`;
+        return `<button type="button" class="gcx-todo-done on" data-key="${esc(i.key)}" data-to="0" title="Mark as not done" aria-label="Mark as not done: ${esc(i.title)}"><svg class="gcx-svg gcx-check" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2L18.5 7.8" pathLength="1"/></svg></button>`;
       if (i.done) return '';
-      return `<button type="button" class="gcx-todo-done" data-key="${esc(i.key)}" data-to="1" title="Mark as done" aria-label="Mark as done: ${esc(i.title)}">${svg('check', 14)}</button>`;
+      return `<button type="button" class="gcx-todo-done" data-key="${esc(i.key)}" data-to="1" title="Mark as done" aria-label="Mark as done: ${esc(i.title)}"><svg class="gcx-svg gcx-check" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2L18.5 7.8" pathLength="1"/></svg></button>`;
     };
     const markRow = async (btn) => {
       const key = btn.dataset.key;
@@ -3392,7 +3392,7 @@
     const box = acts.querySelector('.gcx-card-links');
     const list = classLinks(id).slice(0, CARD_SHORTCUTS);
     const markup = list
-      .map((l) => `<a class="gcx-iconbtn gcx-card-link" href="${esc(l.href)}" title="${esc(l.label)}" aria-label="${esc(l.label)}">${svg(l.icon || tabIcon(l.href), 18)}</a>`)
+      .map((l) => `<a class="gcx-iconbtn gcx-card-link" href="${esc(l.href)}" aria-label="${esc(l.label)}">${svg(l.icon || tabIcon(l.href), 18)}</a>`)
       .join('');
     if (box.dataset.markup !== markup) {
       box.dataset.markup = markup;
@@ -6757,6 +6757,75 @@
   });
   snapTheme();
   themeObserver.observe(document.head, { childList: true, subtree: true, characterData: true });
+
+  // A small tag by the cursor on things whose click isn't obvious ("Open announcement").
+  {
+    let tip = null;
+    let on = null;
+    let mod = false; // Ctrl / Cmd held: a link click opens a new tab
+    const hide = () => {
+      on = null;
+      tip?.classList.remove('in');
+    };
+    const tipText = (t) => {
+      if (t.dataset.gcxTip) return t.dataset.gcxTip;
+      const name = t.matches('a.gcx-card-link') ? t.getAttribute('aria-label') || '' : '';
+      return `${name ? name + ' · ' : ''}${t.target === '_blank' || mod ? 'Opens in a new tab' : 'Opens in this tab'}`;
+    };
+    const onKey = (e) => {
+      const m = e.ctrlKey || e.metaKey;
+      if (m === mod) return;
+      mod = m;
+      if (on && tip) tip.textContent = tipText(on);
+    };
+    addEventListener('keydown', onKey, true);
+    addEventListener('keyup', onKey, true);
+    document.addEventListener(
+      'pointermove',
+      (e) => {
+        if (e.pointerType !== 'mouse') return;
+        // Pins and card shortcuts say where they open.
+        const t = e.target.closest && e.target.closest('[data-gcx-tip], .gcx-link > a, a.gcx-card-link');
+        if (!t) return on && hide();
+        if (!tip) {
+          tip = document.createElement('div');
+          tip.className = 'gcx-cursor-tip';
+          tip.setAttribute('aria-hidden', 'true');
+          document.body.append(tip);
+        }
+        mod = e.ctrlKey || e.metaKey;
+        if (on !== t || tip.textContent !== tipText(t)) {
+          on = t;
+          tip.textContent = tipText(t);
+          tip.classList.add('in');
+        }
+        const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8);
+        const y = Math.min(e.clientY + 18, innerHeight - tip.offsetHeight - 8);
+        tip.style.transform = `translate(${x}px, ${y}px)`;
+      },
+      { passive: true },
+    );
+    for (const t of ['pointerdown', 'scroll', 'blur']) addEventListener(t, hide, { passive: true, capture: true });
+    // Leaving the window fast sends no last move: drop the tag then too.
+    document.addEventListener('pointerout', (e) => !e.relatedTarget && hide(), { passive: true });
+    // Keyboard focus on a shortcut shows the same tag under it (the icon has no visible name).
+    document.addEventListener('focusin', (e) => {
+      const t = e.target.closest && e.target.closest('a.gcx-card-link, .gcx-link > a, [data-gcx-tip]');
+      if (!t || !t.matches(':focus-visible')) return;
+      if (!tip) {
+        tip = document.createElement('div');
+        tip.className = 'gcx-cursor-tip';
+        tip.setAttribute('aria-hidden', 'true');
+        document.body.append(tip);
+      }
+      on = t;
+      tip.textContent = tipText(t);
+      tip.classList.add('in');
+      const r = t.getBoundingClientRect();
+      tip.style.transform = `translate(${Math.max(8, Math.min(r.left, innerWidth - tip.offsetWidth - 8))}px, ${Math.min(r.bottom + 6, innerHeight - tip.offsetHeight - 8)}px)`;
+    });
+    document.addEventListener('focusout', () => on && hide());
+  }
 
   // A picture in an announcement or a preview that won't load (often from an older copy of the
   // course, or an expired link): a small note with its description instead of a broken box.

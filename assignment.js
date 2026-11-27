@@ -1070,7 +1070,7 @@
       : '';
     return `<div class="gcx-asg-compose">${items.join('')}
       <div class="gcx-asg-add-wrap">
-        <button type="button" class="gcx-asg-add" data-add aria-haspopup="menu" aria-expanded="false"${S.busy ? ' disabled' : ''}>${svg('add', 20)}Add or create</button>
+        <button type="button" class="gcx-asg-add gcx-roll" data-add aria-haspopup="menu" aria-expanded="false" aria-label="Add or create"${S.busy ? ' disabled' : ''}>${svg('add', 20)}<span class="gcx-roll-tx">Add or create</span></button>
         ${S.ours.includes('file') && (!d.type || d.type === 'file') ? '<div class="gcx-asg-drophint">or drop files here</div>' : ''}
         <div class="gcx-asg-menu" role="menu" aria-label="Add or create" hidden>${menu.join('')}${menu.length ? '<hr>' : ''}${extra.join('')}</div>
         <input type="file" data-files multiple hidden${accept}>
