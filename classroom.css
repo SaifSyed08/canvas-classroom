@@ -1298,5 +1298,7 @@ html.gcx-still .gcx-roll > * { transition: none !important; }
 .gcx-links-add.gcx-roll { gap: 0; padding-left: 8px; padding-right: 8px; }
 .gcx-links-add.gcx-roll:is(:hover, :focus-visible, [aria-expanded="true"]) { gap: 4px; padding-right: 12px; }
 /* done circles: a solid ring, and hovering doesn't darken it (just the check drawing in) */
-:is(.gcx-due-done, .gcx-todo-done):not(.on):is(:hover, :focus-visible) { background: var(--gcx-card) !important; }
-.gcx-going :is(.gcx-due-done, .gcx-todo-done) { background: var(--c, var(--gcx-link)) !important; }
+/* see-through inside; the ring starts a little faded and turns solid on hover */
+:is(.gcx-due-done, .gcx-todo-done):not(.on) { background: transparent !important; border-color: color-mix(in srgb, var(--c, var(--gcx-link)) 55%, transparent) !important; transition: border-color .15s ease, background-color .15s ease; }
+:is(.gcx-due-row, .gcx-row):hover :is(.gcx-due-done, .gcx-todo-done):not(.on), :is(.gcx-due-done, .gcx-todo-done):not(.on):is(:hover, :focus-visible) { border-color: var(--c, var(--gcx-link)) !important; }
+.gcx-going :is(.gcx-due-done, .gcx-todo-done) { background: var(--c, var(--gcx-link)) !important; border-color: var(--c, var(--gcx-link)) !important; }
