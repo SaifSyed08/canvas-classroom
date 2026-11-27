@@ -1153,6 +1153,16 @@ html.gcx-grades :is(.comment_list, .comment_thread, .comments_thread) :is(.signa
 /* the feedback tray and the grade details panel (newer grades page) */
 html.gcx-grades [class*="tray__content"]:not([class*="gcx"]) { background-color: var(--gcx-card) !important; color: var(--gcx-text) !important; }
 
+/* The comment, score details and rubric icons in each row (and the newer page's icon buttons):
+   Canvas gives them a light button background, so a dark theme's light icon vanished on it. */
+html.gcx-grades #content :is(td, th) :is(a, button):is(.toggle_comments_link, .toggle_score_details_link, .toggle_rubric_assessments_link, .tooltip, .Button--icon-action, .btn-link, .Button--link),
+html.gcx-grades #content :is(td, th) :is(a, button) [class*="baseButton__content"] { background: transparent !important; border-color: transparent !important; box-shadow: none !important; }
+html.gcx-grades #content :is(td, th) :is(a, button) :is(i[class*="icon-"], i[class*="icon-"]::before, svg, svg *) { color: var(--gcx-link) !important; fill: currentColor !important; }
+html.gcx-grades #content :is(td, th) :is(a, button):hover :is(i[class*="icon-"], svg) { color: var(--gcx-text) !important; }
+html.gcx-grades #content :is(td, th) :is(a, button):hover [class*="baseButton__content"] { background: var(--gcx-bg2) !important; }
+/* the count bubble on the comment icon */
+html.gcx-grades #content :is(td, th) :is(.unread_dot, .unread-grade, [class*="badge__"]) { background-color: var(--gcx-link) !important; color: var(--gcx-card) !important; }
+
 /* ---------- /grades: hide a class */
 tr[data-gcx-grade-off] { display: none !important; }
 tr.gcx-grade-dim { opacity: .55; }
