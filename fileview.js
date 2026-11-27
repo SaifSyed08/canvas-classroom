@@ -116,7 +116,7 @@
     if (ov) closeNow(true);
     const cid = opts.courseId ? String(opts.courseId) : gcx.COURSE_ID ? String(gcx.COURSE_ID) : '';
     ov = build(opts.name || '');
-    state = { fid, cid, meta: null, kind: '', zoom: 1, page: 1, pages: 0, fit: 'auto', returnFocus: document.activeElement, pushed: false, fallback: opts.fallback || '' };
+    state = { fid, cid, meta: null, kind: '', zoom: 1, page: 1, pages: 0, fit: 'auto', returnFocus: opts.returnFocus || document.activeElement, pushed: false, fallback: opts.fallback || '' };
     const me = state;
     document.body.append(ov);
     document.documentElement.classList.add('gcx-fv-open');
@@ -132,10 +132,12 @@
     me.ver = ver;
     if (['pdf', 'text', 'image', 'video', 'audio'].includes(guess)) me.pub = publicUrl(fid, ver);
     let meta;
+    let denied = false; // Canvas said no (not shared / not found), rather than the request failing
     try {
       meta = await api(`/files/${fid}?include[]=preview_url${ver}`).catch((e) => (cid ? api(`/courses/${cid}/files/${fid}?include[]=preview_url${ver}`) : Promise.reject(e)));
     } catch (e) {
       meta = null;
+      denied = [401, 403, 404].includes(e && e.status);
     }
     if (state !== me) return true;
     // "Only available with link" files (common for assignment handouts) come back with
@@ -143,6 +145,28 @@
     if (meta && meta.hidden_for_user && !meta.locked_for_user && !meta.url) {
       const own = opts.courseId ? `/courses/${opts.courseId}` : '';
       meta = { ...meta, url: `${location.origin}${own}/files/${fid}/download?download_frd=1${ver}` };
+    }
+    // Not visible at all: often a link left over from an older copy of the course (the file
+    // lives in last year's course). This course's file of the same name is the one meant.
+    if (!meta && denied && !opts.twin && opts.name) {
+      const here = gcx.COURSE_ID ? String(gcx.COURSE_ID) : '';
+      const twin = await sameNameFile(here, opts.name).catch(() => null);
+      if (state !== me) return true;
+      if (twin)
+        return openFile(twin.id, { ...opts, courseId: here, verifier: '', fallback: `/courses/${here}/files/${twin.id}`, twin: true, name: twin.display_name, returnFocus: me.returnFocus });
+      // Nothing to open: say so here, rather than sending him to Canvas's "page not found".
+      try {
+        if (replacing) history.replaceState({ ...(history.state || {}), gcxfv: fid }, '');
+        else history.pushState({ ...(history.state || {}), gcxfv: fid }, '');
+        state.pushed = true;
+      } catch {}
+      me.meta = { display_name: opts.name || 'File' };
+      me.kind = kindOf(me.meta);
+      ov.querySelector('.gcx-fv-name').textContent = me.meta.display_name;
+      card(me, 'This file isn’t shared with you. The link likely points to an older copy of the course; ask your instructor for it.');
+      const href = me.fallback || (cid ? `/courses/${cid}/files/${fid}` : `/files/${fid}`);
+      ov.querySelector('.gcx-fv-card')?.insertAdjacentHTML('beforeend', `<a class="gcx-fv-alt" href="${esc(href)}">Try the link in Canvas anyway</a>`);
+      return true;
     }
     if (!meta || meta.locked_for_user) {
       // Locked or not visible through the API: let Canvas show its own page (it explains why).
@@ -212,6 +236,54 @@
   }
   gcx.openLocalFile = openLocalFile;
 
+  // Paths like "style.css", "css/site.css" or "../img/a.png" from a file in Canvas folder `fid`:
+  // walked through its folders by name; each match gets a signed link.
+  async function siblingUrls(meta, names) {
+    if (!meta || !meta.folder_id || !names.length) return {};
+    const lists = new Map();
+    const listOf = (id) => {
+      if (!lists.has(id))
+        lists.set(
+          id,
+          Promise.all([api(`/folders/${id}/files?per_page=100`, true).catch(() => []), api(`/folders/${id}/folders?per_page=100`, true).catch(() => [])]).then(([files, folders]) => ({ files, folders })),
+        );
+      return lists.get(id);
+    };
+    const parents = new Map();
+    const parentOf = (id) => {
+      if (!parents.has(id)) parents.set(id, api(`/folders/${id}`).then((f) => f && f.parent_folder_id, () => null));
+      return parents.get(id);
+    };
+    const same = (a, b) => String(a || '').toLowerCase() === String(b || '').toLowerCase();
+    const out = {};
+    await Promise.all(
+      names.map(async (name) => {
+        const parts = name.split('/').filter((p) => p && p !== '.');
+        if (!parts.length || parts.length > 6) return;
+        let folder = meta.folder_id;
+        for (const p of parts.slice(0, -1)) {
+          if (p === '..') folder = await parentOf(folder);
+          else folder = ((await listOf(folder)).folders.find((f) => same(f.name, p)) || {}).id;
+          if (!folder) return;
+        }
+        const last = parts[parts.length - 1];
+        const f = (await listOf(folder)).files.find((x) => same(x.display_name, last) || same(x.filename, last));
+        if (!f || f.locked_for_user) return;
+        const u = await publicUrl(f.id);
+        if (u) out[name] = u;
+      }),
+    );
+    return out;
+  }
+  // A file with this name (exactly, ignoring case) in course `cid` that he can open.
+  async function sameNameFile(cid, name) {
+    const n = String(name || '').replace(/\s+/g, ' ').trim();
+    if (!cid || n.length < 3) return null;
+    const term = n.replace(/\.[a-z0-9]{1,6}$/i, '').slice(0, 60);
+    const list = await api(`/courses/${cid}/files?search_term=${encodeURIComponent(term.length >= 2 ? term : n)}&per_page=50`);
+    const lc = n.toLowerCase();
+    return (list || []).find((f) => !f.locked_for_user && [f.display_name, f.filename].some((x) => String(x || '').toLowerCase() === lc)) || null;
+  }
   async function publicUrl(fid, ver = '') {
     try {
       const r = await api(`/files/${fid}/public_url${ver ? `?${ver.slice(1)}` : ''}`);
@@ -628,6 +700,15 @@
         .arrayBuffer()
         .then((buf) => state === me && src.postMessage({ gcxfv: 1, type: 'data', bytes: buf }, origin, [buf]))
         .catch(() => card(me, 'This file couldn’t be read.'));
+    } else if (m.type === 'resolve' && !state.file) {
+      // An HTML file's stylesheets and pictures: files of the same name in its Canvas folder.
+      const me = state;
+      const src = e.source;
+      const origin = e.origin;
+      const names = (Array.isArray(m.names) ? m.names : []).filter((n) => typeof n === 'string').slice(0, 40);
+      siblingUrls(me.meta, names)
+        .catch(() => ({}))
+        .then((urls) => state === me && src.postMessage({ gcxfv: 1, type: 'resolved', urls }, origin));
     } else if (m.type === 'key' && m.key === 'Escape') close();
     else if (m.type === 'backdrop') close();
   });

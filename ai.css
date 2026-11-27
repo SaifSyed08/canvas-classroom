@@ -276,5 +276,11 @@ html.gcx.gcx-still .gcx-ask .gcx-ask-rsz, html.gcx.gcx-still .gcx-spot { transit
 .gcx-ask-dl span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .gcx-ask-dl small { flex: none; color: var(--gcx-muted, #5f6368); font-size: 12px; }
 .gcx-ask-dl.busy { border-color: var(--gcx-link, #1a73e8); }
+/* the download bar along the bottom of the button, with a soft shimmer while it works */
+.gcx-ask-dl { position: relative; overflow: hidden; }
+.gcx-ask-dl-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: var(--p, 0%); background: var(--gcx-link, #1a73e8); opacity: 0; transition: width .25s ease, opacity .2s ease; }
+.gcx-ask-dl.busy .gcx-ask-dl-bar { opacity: 1; background: linear-gradient(90deg, var(--gcx-link, #1a73e8) 30%, color-mix(in srgb, var(--gcx-link, #1a73e8) 45%, #fff) 50%, var(--gcx-link, #1a73e8) 70%) 0 0 / 200% 100%; animation: gcx-dl-shine 1.2s linear infinite; }
+@keyframes gcx-dl-shine { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .gcx-ask-dl.busy .gcx-ask-dl-bar { animation: none; } }
 .gcx-ask-dl.busy small { color: var(--gcx-link, #1a73e8); }
 .gcx-ask-dl.busy:hover svg:last-child { color: var(--gcx-red, #d93025); }

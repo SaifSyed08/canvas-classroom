@@ -99,27 +99,37 @@ const IMAGE = /^(png|jpe?g|gif|webp)$/;
 async function readFile(att) {
   const ext = (String(att.name).match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase() || '';
   if (att.size && att.size > MAX_FILE) return { text: `${att.name} is ${Math.round(att.size / 1e6)} MB, too big to read here.` };
-  // Only Canvas and its file storage, never a URL the model was talked into.
-  let host = '';
-  try {
-    const u = new URL(att.url);
-    host = u.protocol === 'https:' ? u.hostname : '';
-  } catch {}
-  if (!/(^|\.)(instructure\.com|inscloudgate\.net|amazonaws\.com)$/.test(host)) return { text: `Can't download ${att.name} from that address.` };
   // Skip types it can't read before downloading anything (a lecture video, say).
   const readable = (e, m) => e === 'pdf' || e === 'docx' || e === 'pptx' || IMAGE.test(e) || TEXTY.test(e) || /pdf|^image\/|^text\//.test(m);
   if (!readable(ext, att.mime || '')) return { text: `${att.name} is a .${ext || '?'} file, which can't be read here. Link it instead.` };
-  // Signed S3 links need no cookies (Canvas's own links still redirect there with them).
-  const r = await fetch(att.url, { credentials: /(^|\.)amazonaws\.com$/.test(host) ? 'omit' : 'include' });
-  if (!r.ok) return { text: `Couldn't download ${att.name} (HTTP ${r.status}).` };
-  const len = Number(r.headers.get('content-length')) || 0;
-  if (len > MAX_FILE) {
-    r.body?.cancel();
-    return { text: `${att.name} is ${Math.round(len / 1e6)} MB, too big to read here.` };
+  let buf;
+  let fetchedType = '';
+  if (typeof att.b64 === 'string') {
+    // A file the student picked on the assignment page and hasn't uploaded: its bytes came along.
+    const bin = atob(att.b64);
+    buf = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+  } else {
+    // Only Canvas and its file storage, never a URL the model was talked into.
+    let host = '';
+    try {
+      const u = new URL(att.url);
+      host = u.protocol === 'https:' ? u.hostname : '';
+    } catch {}
+    if (!/(^|\.)(instructure\.com|inscloudgate\.net|amazonaws\.com)$/.test(host)) return { text: `Can't download ${att.name} from that address.` };
+    // Signed S3 links need no cookies (Canvas's own links still redirect there with them).
+    const r = await fetch(att.url, { credentials: /(^|\.)amazonaws\.com$/.test(host) ? 'omit' : 'include' });
+    if (!r.ok) return { text: `Couldn't download ${att.name} (HTTP ${r.status}).` };
+    const len = Number(r.headers.get('content-length')) || 0;
+    if (len > MAX_FILE) {
+      r.body?.cancel();
+      return { text: `${att.name} is ${Math.round(len / 1e6)} MB, too big to read here.` };
+    }
+    buf = new Uint8Array(await r.arrayBuffer());
+    fetchedType = r.headers.get('content-type') || '';
   }
-  const buf = new Uint8Array(await r.arrayBuffer());
   if (buf.length > MAX_FILE) return { text: `${att.name} is ${Math.round(buf.length / 1e6)} MB, too big to read here.` };
-  const mime = att.mime || r.headers.get('content-type') || '';
+  const mime = att.mime || fetchedType;
   if (ext === 'pdf' || /pdf/.test(mime))
     return {
       text: `${att.name} is attached below as a PDF.`,

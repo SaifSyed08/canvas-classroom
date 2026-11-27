@@ -1223,3 +1223,7 @@ tr:hover .gcx-grade-btn, .gcx-grade-btn:focus-visible, tr.gcx-grade-dim .gcx-gra
 .gcx-wz-foot :is(.gcx-wz-next, .gcx-wz-key, .gcx-wz-draw) { border-color: transparent; background: var(--gcx-link); color: var(--gcx-card); }
 .gcx-wz-foot button:disabled { opacity: .55; cursor: default; }
 @media (max-width: 560px) { .gcx-wz-styles { grid-template-columns: 1fr; } .gcx-wz-card { padding: 22px 16px 16px; } }
+
+/* a picture that couldn't load, in a post or preview (classroom.js) */
+.gcx-img-gone { display: inline-flex; align-items: center; gap: 6px; margin: 4px 0; padding: 4px 10px; border: 1px dashed var(--gcx-border); border-radius: 8px; color: var(--gcx-muted); font-size: 12px; line-height: 1.3; }
+.gcx-img-gone .gcx-svg { flex: none; fill: currentColor; }

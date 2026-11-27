@@ -140,6 +140,74 @@
   };
 
   // Canvas REST call with the page's own session. all=true follows Link: rel="next".
+  // ---------------------------------------------------------------- speed, measured on his computer
+  // What the saved copies and the lean pages buy, from his own browsing (Settings > Speed).
+  // Per page: when the saved copy was on screen and when Canvas's answer came (both from the start
+  // of the page load), Canvas data downloaded, refreshes skipped because the copy was fresh, and how
+  // long the main thread was blocked in the first 10 s (on our pages and on Canvas's own).
+  const perf = { reqs: 0, bytes: 0, skips: 0, cacheAt: null, freshAt: null, long: 0 };
+  const PERF_MAX = 200;
+  const perfKind = () => {
+    const p = location.pathname;
+    if (p === '/' && new URLSearchParams(location.search).get('gcx') === 'todo') return 'To-do';
+    if (p === '/') return 'Dashboard';
+    if (/^\/courses\/\d+\/?$/.test(p)) return 'Class home';
+    if (/^\/courses\/\d+\/(modules|assignments)\/?$/.test(p)) return 'Classwork';
+    if (/^\/courses\/\d+\/assignments\/\d+/.test(p)) return 'Assignment';
+    return 'Other';
+  };
+  try {
+    new PerformanceObserver((list) => {
+      for (const t of list.getEntries()) if (t.startTime < 10000) perf.long += Math.max(0, t.duration - 50);
+    }).observe({ type: 'longtask', buffered: true });
+  } catch {}
+  // Timed on the page's own main list only (warming other classes' copies doesn't count).
+  const perfKeyFor = () => {
+    const cid = (location.pathname.match(/^\/courses\/(\d+)/) || [])[1];
+    return { 'Class home': 'home:ann:' + cid, Classwork: 'cw:' + cid, 'To-do': 'todo:items', Dashboard: 'dash:planner' }[perfKind()] || '';
+  };
+  const perfMark = (which, key) => {
+    if (perf[which] == null && key === perfKeyFor()) perf[which] = Math.round(performance.now());
+  };
+  addEventListener('pagehide', () => {
+    if (document.prerendering) return;
+    const original = new URLSearchParams(location.search).has('gcx-original') || !html.classList.contains('gcx');
+    const rec = store.get('perf', null) || { since: Date.now(), pages: [] };
+    rec.pages.push({ k: perfKind(), o: original ? 1 : 0, c: perf.cacheAt, f: perf.freshAt, r: perf.reqs, b: perf.bytes, s: perf.skips, l: Math.round(perf.long), t: Date.now() });
+    if (rec.pages.length > PERF_MAX) rec.pages = rec.pages.slice(-PERF_MAX);
+    store.set('perf', rec);
+  });
+
+  // Where he'd scrolled on a class's Home or Classwork: switching tabs and coming back lands there
+  // again (within half an hour, and not if he starts scrolling first).
+  const SCROLL_KEY = 'gcx:scroll:' + location.pathname;
+  addEventListener('pagehide', () => {
+    try {
+      if (/^\/courses\/\d+(\/(modules|assignments))?\/?$/.test(location.pathname)) sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ y: Math.round(scrollY), t: Date.now() }));
+    } catch {}
+  });
+  let scrollDone = false;
+  function restoreScroll() {
+    if (scrollDone || location.hash) return;
+    let s = null;
+    try {
+      s = JSON.parse(sessionStorage.getItem(SCROLL_KEY) || 'null');
+    } catch {}
+    scrollDone = true;
+    if (!s || !(s.y > 40) || Date.now() - s.t > 30 * 6e4) return;
+    let stop = false;
+    const quit = () => (stop = true);
+    for (const t of ['wheel', 'touchstart', 'keydown', 'mousedown']) addEventListener(t, quit, { once: true, passive: true, capture: true });
+    const until = performance.now() + 2500;
+    const go = () => {
+      if (stop) return;
+      // Wait until the page is tall enough to scroll that far (saved lists draw right away).
+      if (document.documentElement.scrollHeight - innerHeight >= s.y - 4 || performance.now() > until) scrollTo({ top: s.y, behavior: 'instant' });
+      else requestAnimationFrame(go);
+    };
+    requestAnimationFrame(go);
+  }
+
   async function api(path, all = false) {
     let url = path.startsWith('http') ? path : location.origin + '/api/v1' + path;
     const out = [];
@@ -149,8 +217,11 @@
         break;
       }
       const r = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+      perf.reqs++;
       if (!r.ok) throw Object.assign(new Error(`${r.status} ${path}`), { status: r.status });
-      const data = JSON.parse((await r.text()).replace(/^while\(1\);/, ''));
+      const body = await r.text();
+      perf.bytes += body.length;
+      const data = JSON.parse(body.replace(/^while\(1\);/, ''));
       if (!all) return data;
       out.push(...data);
       const next = (r.headers.get('Link') || '').split(',').find((l) => l.includes('rel="next"'));
@@ -268,6 +339,7 @@
     if (cached != null) {
       shown = JSON.stringify(cached);
       onData(revive(cached), true);
+      perfMark('cacheAt', key);
     }
     let fresh;
     const tally = { fails: 0 };
@@ -288,6 +360,7 @@
       return fresh;
     }
     markFetched(key);
+    perfMark('freshAt', key);
     const now = JSON.stringify(fresh);
     // Write only when something changed (or the copy is a day old, so the sweep keeps it).
     if (shown == null || sansTokens(now) !== sansTokens(shown) || Date.now() - ent.t > 864e5) cache.set(key, fresh);
@@ -1564,10 +1637,11 @@
   }
 
   // ----- course Home data (also warmed from other pages; see warmCourses)
-  const fetchAnns = async (id) =>
+  const ANN_PAGE = 15;
+  const fetchAnns = async (id, page = 1) =>
     (
       await api(
-        `/announcements?context_codes[]=course_${id}&start_date=2000-01-01&end_date=${new Date(Date.now() + DAY).toISOString()}&active_only=true&per_page=15`,
+        `/announcements?context_codes[]=course_${id}&start_date=2000-01-01&end_date=${new Date(Date.now() + DAY).toISOString()}&active_only=true&per_page=${ANN_PAGE}${page > 1 ? `&page=${page}` : ''}`,
       )
     ).map((a) => ({
       title: a.title,
@@ -1729,6 +1803,39 @@
     };
     let annsNow = null;
     let postsNow = [];
+    // Older announcements, loaded 15 at a time below the newest (only these 15 are saved).
+    let annOlder = [];
+    let annPage = 1;
+    let annMore = false;
+    let annLoading = false;
+    const withOlder = (anns) => {
+      const seen = new Set(anns.map((a) => a.html_url));
+      return [...anns, ...annOlder.filter((a) => !seen.has(a.html_url))];
+    };
+    stream.addEventListener('click', async (e) => {
+      const b = e.target.closest('.gcx-ann-older');
+      if (!b || b.disabled || annLoading) return;
+      annLoading = true;
+      b.disabled = true;
+      b.textContent = 'Loading…';
+      try {
+        const more = await fetchAnns(id, annPage + 1);
+        annPage++;
+        const have = new Set([...(annsNow || []), ...annOlder].map((a) => a.html_url));
+        annOlder.push(...more.filter((a) => !have.has(a.html_url)));
+        annMore = more.length >= ANN_PAGE;
+        const y = scrollY;
+        annsNow = withOlder(annsNow.filter((a) => !annOlder.includes(a)));
+        drawStream();
+        scrollTo(0, y);
+      } catch (err) {
+        b.disabled = false;
+        b.textContent = 'Show older announcements';
+        toast(`Couldn't load older announcements: ${err.message}`);
+      } finally {
+        annLoading = false;
+      }
+    });
     const drawStream = () => {
       if (!annsNow) return;
       const anns = annsNow;
@@ -1737,6 +1844,7 @@
       const sig = JSON.stringify([
         anns.map((a) => [a.title, a.posted_at, a.read_state, a.replies, htmlText(a.message || '').slice(0, 2000), (a.files || []).map((f) => f.id)]),
         postsNow.map((x) => [x.kind, x.t, x.title, x.due, (x.files || []).map((f) => f.id)]),
+        annMore,
       ]);
       if (stream.dataset.sig === sig) return;
       stream.dataset.sig = sig;
@@ -1777,7 +1885,7 @@
           })
           .join(''),
       );
-      if (anns.length >= 15) stream.append(el(`<a class="gcx-chip" style="align-self:center" href="/courses/${id}/announcements">Older announcements</a>`));
+      if (annMore) stream.append(el(`<button type="button" class="gcx-chip gcx-ann-older" style="align-self:center">Show older announcements</button>`));
       stream.querySelectorAll('[data-av]').forEach((n) => (n.style.backgroundImage = `url(${JSON.stringify(n.dataset.av)})`));
       fixInlineColors(stream);
       // Past the first two, announcements fade and slide up as they scroll into view. This runs
@@ -1830,13 +1938,17 @@
     const [annSaved, postsSaved] = await Promise.all([cache.get('home:ann:' + id), cache.get('home:posts:' + id)]);
     if (postsSaved) postsNow = postsSaved;
     if (annSaved) {
+      annMore = annSaved.length >= ANN_PAGE;
       annsNow = annSaved;
       drawStream();
+      restoreScroll();
     }
     swr('home:ann:' + id, () => fetchAnns(id), (anns) => {
-      annsNow = anns;
+      if (!annOlder.length) annMore = anns.length >= ANN_PAGE;
+      annsNow = withOlder(anns);
       drawStream();
       barDone();
+      restoreScroll();
     })
       .catch((e) => showError(stream, 'announcements', `/courses/${id}/announcements`, e))
       .finally(barDone);
@@ -2316,7 +2428,7 @@
       ];
       await Promise.all(
         jobs.map(async ([key, fetcher]) => {
-          if (Date.now() - fetchedAt(key) < WARM_EVERY) return;
+          if (Date.now() - fetchedAt(key) < WARM_EVERY) return void perf.skips++;
           claim(key); // now, so the page's own prefetch doesn't fetch it too
           let d;
           try {
@@ -2425,7 +2537,7 @@
   // Warm the Classwork cache while he's on any other page of the course.
   function prefetchClasswork(id) {
     const go = async () => {
-      if (Date.now() - fetchedAt('cw:' + id) < WARM_EVERY) return;
+      if (Date.now() - fetchedAt('cw:' + id) < WARM_EVERY) return void perf.skips++;
       claim('cw:' + id);
       fetchClasswork(id, true)
         .then((d) => {
@@ -2602,6 +2714,7 @@
       drawn = true;
       wire();
       jumpToHash();
+      restoreScroll();
       const reopen = openAid && view.querySelector(`.gcx-row[data-aid="${CSS.escape(openAid)}"]`);
       if (q) {
         const input = view.querySelector('.gcx-filter input');
@@ -4418,7 +4531,46 @@
         ${toggle('confetti', 'Confetti when you submit', 'Goes seasonal on holidays')}
         <div class="gcx-set-row gcx-set-try-row"><button type="button" class="gcx-set-try">Try confetti</button></div>
         <div class="gcx-set-pets"></div>
-      </div>`;
+      </div>
+      ${head('speed', 'Speed')}
+      ${card('speed')}<div class="gcx-speed">${speedHtml()}</div></div>`;
+  }
+  // What the saved copies and the lean pages buy, from the pages he's opened (see the speed log).
+  function speedHtml() {
+    const pages = (store.get('perf', null) || {}).pages || [];
+    const ours = pages.filter((p) => !p.o);
+    if (ours.length < 3) return '<div class="gcx-speed-note">Measuring as you use Canvas. Check back after a few pages.</div>';
+    const med = (a) => {
+      const x = a.filter((v) => v != null && isFinite(v)).sort((m, n) => m - n);
+      return x.length ? Math.round(x[Math.floor(x.length / 2)]) : null;
+    };
+    const ms = (v) => (v == null ? '?' : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${v} ms`);
+    const kb = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.round(b / 1024)} KB`);
+    const row = (label, value) => `<div class="gcx-speed-row"><span>${label}</span><b>${value}</b></div>`;
+    const out = [];
+    const both = ours.filter((p) => p.c != null && p.f != null);
+    if (both.length)
+      out.push(
+        row('Shown from the saved copy', `${both.length} of ${ours.length} pages`),
+        row('On screen after', ms(med(both.map((p) => p.c)))),
+        row('Canvas’s answer came after', ms(med(both.map((p) => p.f)))),
+        row('Sooner each time', ms(med(both.map((p) => p.f - p.c)))),
+      );
+    const sum = (k) => ours.reduce((n, p) => n + (p[k] || 0), 0);
+    out.push(row('Canvas data per page', `${kb(sum('b') / ours.length)} · ${(sum('r') / ours.length).toFixed(1)} requests`));
+    const skips = sum('s');
+    if (skips) out.push(row('Refreshes skipped (copy still fresh)', String(skips)));
+    // Main thread blocked in the first 10 s, ours against Canvas's own page of the same kind.
+    for (const k of [...new Set(pages.map((p) => p.k))].filter((k) => k !== 'Other')) {
+      const a = med(ours.filter((p) => p.k === k).map((p) => p.l));
+      const b = pages.filter((p) => p.o && p.k === k);
+      if (b.length) out.push(row(`${k}: page busy`, `${ms(a)} here · ${ms(med(b.map((p) => p.l)))} in Canvas’s own`));
+    }
+    if (!pages.some((p) => p.o) && perfKind() !== 'Other')
+      out.push(`<div class="gcx-speed-note">To compare with Canvas’s own page, <a href="${esc(location.pathname + location.search + (location.search ? '&' : '?') + 'gcx-original=1')}">open this one without the extension’s view</a>.</div>`);
+    const since = (store.get('perf', null) || {}).since;
+    out.push(`<div class="gcx-speed-foot">${since ? `Since ${esc(new Date(since).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}, ${pages.length} pages` : ''}<button type="button" class="gcx-speed-reset">Reset</button></div>`);
+    return out.join('');
   }
   function savePrefs(patch) {
     store.set('prefs', { ...prefs(), ...patch });
@@ -4432,6 +4584,12 @@
     window.dispatchEvent(new CustomEvent('gcx:prefs'));
   }
   function bindSettings(box) {
+    box.addEventListener('click', (e) => {
+      if (!e.target.closest('.gcx-speed-reset')) return;
+      store.set('perf', null);
+      const sp = box.querySelector('.gcx-speed');
+      if (sp) sp.innerHTML = speedHtml();
+    });
     // pets.js fills its own controls into .gcx-set-pets (same content-script world, so the event's
     // detail is the live element).
     setTimeout(() => window.dispatchEvent(new CustomEvent('gcx:settings', { detail: box })), 0);
@@ -4846,6 +5004,14 @@
     .gcx-set-sub { padding: 4px 16px 14px; transition: opacity .15s ease; }
     .gcx-set-sub.off, .gcx-set-row.off, .gcx-set-need.off { opacity: .4; pointer-events: none; }
     .gcx-set-lbl { font-size: 12px; font-weight: 600; color: var(--gcx-muted, #71717a); margin: 8px 0 6px; }
+    .gcx-speed { display: grid; gap: 6px; padding: 4px 2px; font-size: 13px; }
+    .gcx-speed-row { display: flex; justify-content: space-between; gap: 12px; }
+    .gcx-speed-row span { color: var(--gcx-muted, #71717a); }
+    .gcx-speed-row b { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+    .gcx-speed-note { color: var(--gcx-muted, #71717a); line-height: 1.4; }
+    .gcx-speed-note a { color: var(--gcx-link, #1a73e8); }
+    .gcx-speed-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; color: var(--gcx-muted, #71717a); font-size: 12px; }
+    .gcx-speed-reset { pointer-events: auto; border: 0; background: none; color: var(--gcx-link, #1a73e8); font: inherit; cursor: pointer; text-decoration: underline; }
     .gcx-set-tone { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--gcx-bg2, #f4f4f5); }
     .gcx-set-tone button { flex: 1; height: 30px; border: 0; border-radius: 8px; background: none; color: var(--gcx-muted, #71717a); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
     .gcx-set-tone button[aria-checked="true"] { background: var(--gcx-card, #fff); color: var(--gcx-text, #18181b); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
@@ -6591,6 +6757,27 @@
   });
   snapTheme();
   themeObserver.observe(document.head, { childList: true, subtree: true, characterData: true });
+
+  // A picture in an announcement or a preview that won't load (often from an older copy of the
+  // course, or an expired link): a small note with its description instead of a broken box.
+  // Tiny ones (icons) just go. Error events don't bubble, so this listens while they're captured.
+  document.addEventListener(
+    'error',
+    (e) => {
+      const img = e.target;
+      if (!img || img.tagName !== 'IMG' || img.dataset.gcxGone || !img.closest('.gcx-ann-body, .gcx-pv-desc, .gcx-post, .gcx-bell-panel')) return;
+      img.dataset.gcxGone = '1';
+      const w = Number(img.getAttribute('width')) || 0;
+      if ((w && w < 40) || /icon|emoji/i.test(img.className)) return img.remove();
+      const alt = (img.getAttribute('alt') || img.getAttribute('title') || '').replace(/\s+/g, ' ').trim();
+      const note = document.createElement('span');
+      note.className = 'gcx-img-gone';
+      note.innerHTML = `${svg('image', 16)}<span></span>`;
+      note.lastChild.textContent = alt && !/^(image|img|picture|screenshot)$/i.test(alt) ? `Picture couldn't load: ${alt.slice(0, 120)}` : "Picture couldn't load";
+      img.replaceWith(note);
+    },
+    true,
+  );
 
   // Announcements: the search / filter / sort bar goes (there are few replies; it's clutter). Only
   // the bar itself and wrappers around nothing else: hiding every box that held the bar also hid

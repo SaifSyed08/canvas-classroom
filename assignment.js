@@ -29,6 +29,8 @@
     assignment: 'M19 3h-4.18C14.4 1.84 13.3 1 12 1c-1.3 0-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm2 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z',
     quiz: 'M11 18h2v-2h-2v2zm1-16C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-2.21 0-4 1.79-4 4h2c0-1.1.9-2 2-2s2 .9 2 2c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5 0-2.21-1.79-4-4-4z',
     discussion: 'M21 6h-2v9H6v2c0 .55.45 1 1 1h11l4 4V7c0-.55-.45-1-1-1zm-4 6V3c0-.55-.45-1-1-1H3c-.55 0-1 .45-1 1v14l4-4h10c.55 0 1-.45 1-1z',
+    image: 'M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z',
+    fullscreen: 'M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z',
     tool: 'M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5C13 2.12 11.88 1 10.5 1S8 2.12 8 3.5V5H4c-1.1 0-1.99.9-1.99 2v3.8H3.5c1.49 0 2.7 1.21 2.7 2.7s-1.21 2.7-2.7 2.7H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.49 1.21-2.7 2.7-2.7 1.49 0 2.7 1.21 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5c1.38 0 2.5-1.12 2.5-2.5S21.88 11 20.5 11z',
     file: 'M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z',
     comment: 'M21.99 4c0-1.1-.89-2-1.99-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h14l4 4-.01-18zM18 14H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z',
@@ -335,8 +337,21 @@
     if (box.parentElement !== content || box === view) return true;
     box.classList.add('gcx-asg-canvas');
     html.classList.add('gcx-asg-split');
+    // A tool assignment (a site shown inside Canvas): a full-screen button over it. Added next to
+    // Canvas's content, never around it, so the tool doesn't reload.
+    if (!box.querySelector(':scope > .gcx-asg-full'))
+      box.append(el(`<button type="button" class="gcx-asg-full gcx-asg-full-tool" title="Full screen" aria-label="Show the assignment's tool full screen">${svg('fullscreen', 20)}<span>Full screen</span></button>`));
     return true;
   };
+  // Full screen: the box holding the frame. Esc (or the button again) comes back.
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('.gcx-asg-full');
+    if (!b) return;
+    const box = b.closest('.gcx-asg-embed, .gcx-asg-canvas');
+    if (!box) return;
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else box.requestFullscreen({ navigationUI: 'hide' }).catch(() => gcx.toast("Couldn't go full screen here"));
+  });
   const check = setInterval(() => {
     if (placeCanvas()) {
       clearInterval(check);
@@ -470,7 +485,27 @@
       if (gcx.fixInlineColors) gcx.fixInlineColors(bodyEl);
       // Inline images that don't load (Canvas's own little download icons, expired links) go,
       // instead of leaving a broken-image box in the text.
-      bodyEl.querySelectorAll('img').forEach((img) => img.addEventListener('error', () => img.remove(), { once: true }));
+      bodyEl.querySelectorAll('img').forEach((img) =>
+        img.addEventListener(
+          'error',
+          () => {
+            const w = Number(img.getAttribute('width')) || img.width || 0;
+            if (w && w < 40) return img.remove(); // Canvas's little download icons
+            const alt = (img.getAttribute('alt') || '').replace(/\s+/g, ' ').trim();
+            const note = el(`<span class="gcx-img-gone">${svg('image', 16)}<span></span></span>`);
+            note.lastChild.textContent = alt && !/^(image|img|picture|screenshot)$/i.test(alt) ? `Picture couldn't load: ${alt.slice(0, 120)}` : "Picture couldn't load";
+            img.replaceWith(note);
+          },
+          { once: true },
+        ),
+      );
+      // A site embedded in the instructions (a simulation, a doc, a video): a full-screen button.
+      // Wrapped before it's on the page, so nothing reloads.
+      bodyEl.querySelectorAll('iframe').forEach((f) => {
+        const wrap = el(`<div class="gcx-asg-embed"><button type="button" class="gcx-asg-full" title="Full screen" aria-label="Show this full screen">${svg('fullscreen', 20)}</button></div>`);
+        f.replaceWith(wrap);
+        wrap.prepend(f);
+      });
       if (lockNote) bodyEl.prepend(el(lockNote));
       const files = attachmentsFrom(bodyEl);
       if (files.length)
@@ -1176,6 +1211,8 @@
       addFiles(picked);
     });
   }
+  // Ask can read what he picked for this assignment before it's uploaded.
+  gcx.asgDraftFiles = () => (S.draft && S.draft.type === 'file' ? S.draft.files.map((f) => f.file) : []);
   // Files picked or dropped: the ones this assignment takes join the draft.
   function addFiles(picked) {
     const exts = extsOf();

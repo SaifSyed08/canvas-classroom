@@ -414,7 +414,7 @@ async function openText() {
   let text = new TextDecoder().decode(bytes.subarray(0, max));
   if (bytes.length > max) text += '\n\n… (file truncated; download it to see the rest)';
   textEl.textContent = text;
-  if (HTML) showHtml(text);
+  if (HTML) await showHtml(text);
   else textEl.hidden = false;
   hideStatus();
   pageCount = 0;
@@ -425,9 +425,75 @@ async function openText() {
 
 // HTML: a sandboxed frame with no scripts and an opaque origin, so the file can't reach Canvas,
 // this extension or his cookies. Links open in a new tab. His last choice (page or code) sticks.
-function showHtml(text) {
+// Stylesheets and pictures the page names by a path next to it ("style.css", "img/a.png") are
+// other files in the same Canvas folder: the page looks them up (Canvas's API needs its cookies)
+// and sends back signed links. Stylesheets are put inline; pictures load from their links.
+const isRelative = (u) => !!u && !/^\s*([a-z][a-z0-9+.-]*:|\/\/|#|\/)/i.test(u);
+const cleanPath = (u) => {
+  let p = u.trim().split(/[?#]/)[0].replace(/^\.\//, '');
+  try {
+    p = decodeURIComponent(p);
+  } catch {}
+  return p;
+};
+function askParent(type, data, reply, ms) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => done({}), ms);
+    function done(v) {
+      clearTimeout(timer);
+      window.removeEventListener('message', on);
+      resolve(v);
+    }
+    function on(e) {
+      if (e.source !== window.parent || e.origin !== PARENT || !parentOk) return;
+      const m = e.data || {};
+      if (m.gcxfv === 1 && m.type === reply) done(m.urls || {});
+    }
+    window.addEventListener('message', on);
+    post({ type, ...data });
+  });
+}
+async function withSiblings(text) {
+  if (LOCAL) return text;
+  const doc = new DOMParser().parseFromString(text, 'text/html');
+  const links = [...doc.querySelectorAll('link[href]')].filter((n) => /\bstylesheet\b/i.test(n.getAttribute('rel') || '') && isRelative(n.getAttribute('href')));
+  const media = [...doc.querySelectorAll('img[src], source[src], video[poster], input[type="image"][src]')].filter((n) => isRelative(n.getAttribute(n.hasAttribute('poster') ? 'poster' : 'src')));
+  if (!links.length && !media.length) return text;
+  const names = [...new Set([...links.map((n) => cleanPath(n.getAttribute('href'))), ...media.map((n) => cleanPath(n.getAttribute(n.hasAttribute('poster') ? 'poster' : 'src')))])].slice(0, 40);
+  setStatus('Loading its styles and pictures…');
+  const urls = await askParent('resolve', { names }, 'resolved', 8000);
+  let budget = 6e6; // all the stylesheets together
+  await Promise.all(
+    links.map(async (n) => {
+      const u = urls[cleanPath(n.getAttribute('href'))];
+      if (!u || !allowed(u)) return;
+      try {
+        const r = await fetch(u, { credentials: 'omit' });
+        if (!r.ok) return;
+        const css = (await r.text()).slice(0, Math.min(2e6, Math.max(0, budget))).replace(/<\/(style)/gi, '<\\/$1');
+        budget -= css.length;
+        if (!css) return;
+        const st = doc.createElement('style');
+        if (n.getAttribute('media')) st.setAttribute('media', n.getAttribute('media'));
+        st.textContent = css;
+        n.replaceWith(st);
+      } catch {}
+    }),
+  );
+  for (const n of media) {
+    const attr = n.hasAttribute('poster') ? 'poster' : 'src';
+    const u = urls[cleanPath(n.getAttribute(attr))];
+    if (u && allowed(u)) n.setAttribute(attr, u);
+  }
+  // The file's own doctype, or none (a page written for quirks mode stays in it).
+  const dt = (text.match(/^\s*(<!doctype[^>]*>)/i) || [])[1] || '';
+  return dt + doc.documentElement.outerHTML;
+}
+
+async function showHtml(text) {
   const frame = document.getElementById('html');
   const bar = document.getElementById('htmlbar');
+  text = await withSiblings(text).catch(() => text);
   // Pictures, styles and fonts may load (the page should look right); nothing else does.
   const head = '<meta charset="utf-8"><base target="_blank"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; img-src https: data: blob:; style-src &#39;unsafe-inline&#39; https:; font-src https: data:; media-src https: data:">'.replace(/&#39;/g, "'");
   const HEAD = /<head(\s[^>]*)?>/i;
@@ -436,7 +502,7 @@ function showHtml(text) {
   // its standards mode).
   if (HEAD.test(text)) frame.srcdoc = text.replace(HEAD, (m) => m + head);
   else if (DOCTYPE.test(text)) frame.srcdoc = text.replace(DOCTYPE, (m) => `${m}<head>${head}</head>`);
-  else frame.srcdoc = `<!doctype html><head>${head}</head>${text}`;
+  else frame.srcdoc = `<head>${head}</head>${text}`;
   // A click in the page moves focus into it; leaving it brings the keys (Esc, zoom) back here.
   frame.addEventListener('mouseleave', () => {
     if (document.activeElement === frame) scroller.focus({ preventScroll: true });

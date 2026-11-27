@@ -162,3 +162,6 @@ html.gcx #gcx-fv .gcx-fv-pg input[type="text"]:focus { border-color: #8ab4f8 !im
 #gcx-fv .gcx-fv-btn[aria-expanded='true'] { background: rgba(138, 180, 248, 0.2); color: #8ab4f8 !important; }
 @media (max-width: 760px) { #gcx-fv.info .gcx-fv-stage { margin-right: 0; } #gcx-fv .gcx-fv-side { left: 12px; width: auto; } }
 @media (prefers-reduced-motion: reduce) { #gcx-fv .gcx-fv-side, #gcx-fv .gcx-fv-stage { transition: none !important; } }
+
+/* the "not shared with you" card's way out to Canvas's own page */
+.gcx-fv-alt { margin-top: 4px; color: #8ab4f8 !important; font-size: 13px; text-decoration: underline !important; }
